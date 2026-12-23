@@ -1,0 +1,409 @@
+package dev.droidhand;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Runs without Android and without a test library: `sh phone/test.sh`. */
+public final class OutlineTest {
+    private static int failed;
+
+    public static void main(String[] args) {
+        // A settings row: the box is pressed, its switch only shows the state.
+        Node row = box(0, 100, 1000, 200);
+        row.clickable = true;
+        text(row, "Wi-Fi");
+        text(row, "Home_5G");
+        Node toggle = add(row, "android.widget.Switch");
+        toggle.checkable = true;
+        toggle.checked = 1;
+        is("a row is one line with its words and its switch's state", "Switch \"Wi-Fi, Home_5G\" (on)", listing(row));
+
+        // The same row when the switch can be pressed by itself.
+        toggle.clickable = true;
+        is("a switch of its own keeps its own line", "Item \"Wi-Fi, Home_5G\"\n  Switch (on)", listing(row));
+
+        // The app says one thing in two ways.
+        Node button = box(0, 0, 10, 10);
+        button.clickable = true;
+        button.className = "android.widget.Button";
+        button.description = "Search the web";
+        text(button, "Search");
+        is("words that the name holds already are not said twice", "Button \"Search the web\"", listing(button));
+
+        Node field = box(0, 0, 10, 10);
+        field.editable = field.clickable = field.focused = true;
+        field.hint = "City";
+        field.text = "Pune \u200e🙂";
+        is("a field is called by its hint and holds its text", "Edit \"City\" = \"Pune 🙂\" (has the cursor)", listing(field));
+        field.password = true;
+        field.hint = "Password";
+        field.description = field.state = field.error = field.text;
+        field.hidePassword();
+        is("password characters are absent from the listing", "Edit \"Password\" (password, has the cursor)", listing(field));
+        is("reading a password field cannot save its contents", "", field.text);
+
+        Node box = web(null, "android.webkit.WebView", "");
+        box.children.clear();
+        web(box, "android.widget.TextView", "This is the ");
+        Node link = web(box, "android.view.View", "latest revision");
+        link.clickable = true;
+        link.roleHint = "link";
+        web(box, "android.widget.TextView", ", of May.");
+        is("a sentence in pieces is one line, with its links below", "Web\n  Text \"This is the latest revision, of May.\"\n    Link \"latest revision\"", listing(box));
+
+        Node tick = web(null, "android.widget.CheckBox", "");
+        tick.description = "Bacon";
+        tick.clickable = tick.checkable = true;
+        tick.checked = -1;
+        is("a state that the page keeps to itself is not guessed", "CheckBox \"Bacon\" (state not told)", listing(tick));
+
+        // A hidden wrapper in a web page can hold visible things.
+        Node page = web(null, "android.webkit.WebView", "");
+        Node wrapper = web(page, "android.view.View", "");
+        wrapper.visible = false;
+        web(wrapper, "android.widget.TextView", "Still here");
+        is("a hidden box in a page does not hide what is in it", "Web\n  Text \"Still here\"", listing(page));
+
+        Node results = box(0, 0, 1000, 2000);
+        results.scrollable = true;
+        Node song = box(0, 0, 1000, 200), menu = box(900, 0, 1000, 100);
+        song.clickable = menu.clickable = true;
+        menu.className = "android.widget.ImageButton";
+        menu.description = "Action menu";
+        song.parent = results;
+        results.children.add(song);
+        menu.parent = song;
+        song.children.add(menu);
+        is("a row without words is told, so that it can be pressed", "List (scrolls)\n  Item\n    Button \"Action menu\"", listing(results));
+
+        Node sound = add(null, "FrameLayout");
+        text(sound, "Media");
+        Node bar = add(sound, "android.widget.SeekBar");
+        bar.hasRange = true;
+        bar.rangeMax = 10;
+        bar.rangeValue = 3;
+        is("a slider is called what stands before it", "Text \"Media\"\nSlider \"Media\" = \"3 of 0–10\"", listing(sound));
+
+        guards();
+        discreet();
+        numbers();
+        names();
+        touch();
+        pages();
+        words();
+        System.out.println(failed == 0 ? "outline: all passed" : "outline: " + failed + " failed");
+        if (failed > 0) System.exit(1);
+    }
+
+    private static void pages() {
+        Node window = box(0, 0, 400, 800), menu = box(0, 0, 400, 800), search = box(0, 0, 400, 800);
+        window.className = "FrameLayout";
+        for (Node page : new Node[] { menu, search }) {
+            page.className = "LinearLayout";
+            page.parent = window;
+            window.children.add(page);
+            for (int i = 0; i < 12; i++) {
+                Node t = box(10, i * 60 + (page == menu ? 0 : 30), 200, i * 60 + (page == menu ? 20 : 50));
+                t.className = "android.widget.TextView";
+                t.text = "Dish " + i;
+                t.parent = page;
+                page.children.add(t);
+            }
+        }
+        is("what lies behind another page", "true", String.valueOf(menu.children.get(5).isBehind()));
+        is("what lies on the page above", "false", String.valueOf(search.children.get(5).isBehind()));
+        search.children.subList(2, 12).clear();
+        is("a bar on a page that is empty otherwise hides nothing", "false", String.valueOf(menu.children.get(5).isBehind()));
+        search.children.get(0).top = menu.children.get(5).top;
+        search.children.get(0).bottom = menu.children.get(5).bottom;
+        is("words on top of words hide them", "true", String.valueOf(menu.children.get(5).isBehind()));
+        search.order = 1;
+        menu.order = 2;
+        is("the app says which page it draws last", "false", String.valueOf(menu.children.get(5).isBehind()));
+
+        Node list = box(0, 0, 400, 800);
+        list.className = "RecyclerView";
+        list.scrollable = true;
+        for (int i = 0; i < 2; i++) {
+            Node row = box(0, i * 100, 400, i * 100 + 90), left = box(0, i * 100, 300, i * 100 + 90), name = box(0, i * 100, 300, i * 100 + 40);
+            row.className = left.className = "LinearLayout";
+            name.className = "android.widget.TextView";
+            name.text = "Dish " + i;
+            row.parent = list; left.parent = row; name.parent = left;
+            list.children.add(row); row.children.add(left); left.children.add(name);
+        }
+        is("the row that words belong to", "true", String.valueOf(list.children.get(1).children.get(0).children.get(0).row(400) == list.children.get(1)));
+        Node first = list.children.get(0), second = list.children.get(1);
+        Node a = add(first, "Button"), b = add(second, "Button");
+        a.clickable = b.clickable = true;
+        a.text = "Add";
+        b.text = "Add";
+        b.description = "Another serving";
+        List<Outline.Line> rows = Outline.of(list);
+        is("a better name outside the chosen row cannot win", "true", String.valueOf(Outline.inRow(rows, second, "Add").get(0).node == b));
+        is("the button moved to another row", "0", String.valueOf(Outline.inRow(rows, new Node(), "Add").size()));
+
+        Node old = add(null, "TextView");
+        old.text = "x".repeat(1600) + "Old result";
+        old.covered = true;
+        is("a long hidden line cannot win a wait", "false", String.valueOf(Outline.shows(Outline.of(old), "Old result", false)));
+        old.covered = false;
+        is("uncovering the page reveals the result", "true", String.valueOf(Outline.shows(Outline.of(old), "Old result", true)));
+        old.editable = true;
+        old.text = "New result";
+        is("a typed query is not a new result", "false", String.valueOf(Outline.shows(Outline.of(old), old.text, true)));
+    }
+
+    /** The words of real typefaces on a real screen are tried in test/emulator.sh. */
+    private static void words() {
+        String[] add = { ".##..###..###..", "#..#.#..#.#..#.", "####.#..#.#..#.", "#..#.#..#.#..#.", "#..#.###..###.." }, end = { "####.###..", "#....#..#.", "###..#..#.", "#....#..#.", "####.###.." };
+        Words.Grey drawing = dots(add, 0, 255, 19, 9, 2, 2);
+        List<Words.Hit> hits = Words.find(dots(add, 200, 30, 90, 40, 50, 20), List.of(drawing));
+        is("a word that is dark on light", "57,22", hits.isEmpty() ? "" : hits.get(0).x + "," + hits.get(0).y);
+        String[] added = new String[5], view = { "#..#.#.###.#...#", "#..#.#.#...#...#", "#..#.#.##..#.#.#", "#..#.#.#...#.#.#", ".##..#.###..#.#." };
+        for (int i = 0; i < 5; i++) added[i] = add[i] + "." + end[i];
+        is("nor the beginning of a longer word", "0", String.valueOf(sure(Words.find(dots(added, 200, 30, 90, 40, 30, 20), List.of(drawing)))));
+        is("nor another word", "0", String.valueOf(sure(Words.find(dots(view, 200, 30, 90, 40, 50, 20), List.of(drawing)))));
+        is("an even surface says nothing", "0", String.valueOf(Words.find(dots(new String[0], 90, 0, 90, 40, 0, 0), List.of(drawing)).size()));
+        List<Words.Hit> two = List.of(new Words.Hit(10, 10, 20, 10, .99), new Words.Hit(50, 10, 20, 10, .76));
+        is("two readable words in different typefaces", "ambiguous_target", refusal(() -> Words.unique(two, "ADD")));
+    }
+
+    private static long sure(List<Words.Hit> hits) { return hits.stream().filter(h -> h.alike >= Words.SURE).count(); }
+
+    /** A picture of a word made of dots, at a place on an even ground. */
+    private static Words.Grey dots(String[] word, int ground, int ink, int width, int height, int x, int y) {
+        float[] at = new float[width * height];
+        java.util.Arrays.fill(at, ground);
+        for (int j = 0; j < word.length; j++) for (int i = 0; i < word[j].length(); i++) if (word[j].charAt(i) == '#') at[(y + j) * width + x + i] = ink;
+        return new Words.Grey(width, height, at);
+    }
+
+    private interface Attempt { void run() throws Refusal; }
+
+    private static String refusal(Attempt attempt) {
+        try { attempt.run(); return "allowed"; } catch (Refusal e) { return e.code; }
+    }
+
+    private static void guards() {
+        boolean[] gone = { false };
+        Guard guard = new Guard(30_000, 100, () -> gone[0]);
+        is("a touch before this batch is over", "allowed", refusal(() -> guard.check(5000, 99)));
+        is("a wait cannot erase an interruption", "human_interrupted", refusal(() -> guard.check(20_000, 101)));
+        is("a request that expired in the queue cannot start", "deadline", refusal(() -> guard.check(30_000, -1)));
+        gone[0] = true;
+        is("nothing goes on when the caller has gone", "caller_gone", refusal(() -> guard.check(5000, -1)));
+        is("no input on the lock screen", "locked", refusal(() -> Guard.screen(true, false)));
+        is("a permission dialog takes over", "permission_dialog", refusal(() -> Guard.screen(false, true)));
+        is("a permission controller is recognized without an activity name", "true", String.valueOf(Guard.permissionController("system.permissioncontroller", "")));
+        is("the system can name another permission package", "true", String.valueOf(Guard.permissionController("system.dialogs", "system.dialogs")));
+        is("only the actual deny button is a decline", "true false false", Guard.decline("permission_deny_button") + " " + Guard.decline("permission_deny_and_allow") + " " + Guard.decline("permission_allow_button"));
+        is("ordinary app", "allowed", refusal(() -> Guard.screen(false, false)));
+        is("touches that nobody notices", "touches_not_watched", refusal(() -> Guard.touches("permission denied", false)));
+        is("nobody can be there", "allowed", refusal(() -> Guard.touches("permission denied", true)));
+        is("touches that are noticed", "allowed", refusal(() -> Guard.touches(null, false)));
+    }
+
+    private static void numbers() {
+        Node list = add(null, "RecyclerView");
+        list.scrollable = true;
+        Node row = add(list, "LinearLayout");
+        row.clickable = true;
+        row.source = 7;
+        row.text = "Bluetooth";
+        Outline.Numbers numbers = new Outline.Numbers();
+        int first = number(numbers, list, 1);
+        is("a control keeps its number", String.valueOf(first), String.valueOf(number(numbers, list, 1)));
+        row.text = "Battery";
+        is("a box that a list fills with another row gets another number", "true", String.valueOf(number(numbers, list, 1) != first));
+        row.text = "Bluetooth";
+        is("an old number stays stale after recycling", "true", String.valueOf(number(numbers, list, 1) != first));
+        Node button = add(row, "Button");
+        button.clickable = true;
+        button.source = 8;
+        button.text = "Delete";
+        int before = number(numbers, list, 2);
+        row.text = "Battery";
+        is("the same button in a different row has a new number", "true", String.valueOf(number(numbers, list, 2) != before));
+        before = number(numbers, list, 2);
+        numbers.assign(List.of());
+        is("a moment without a window changes no number", String.valueOf(before), String.valueOf(number(numbers, list, 2)));
+    }
+
+    private static void discreet() {
+        String left = Discreet.CODE;
+        String[][] cases = {
+            { "123456 is your OTP for login", left + " is your OTP for login" },
+            { "Your code: 4821", "Your code: " + left },
+            { "4821 is your ride code", left + " is your ride code" },
+            { "Use G-583920 to verify your account", "Use " + left + " to verify your account" },
+            { "Verification code 123 456, valid for 10 minutes", "Verification code " + left + ", valid for 10 minutes" },
+            { "Dein Code lautet 90210", "Dein Code lautet " + left },
+            { "【App】验证码 834512，请勿泄露", "【App】验证码 " + left + "，请勿泄露" },
+            { "Enter the code X7K9PQ", "Enter the code " + left },
+            { "Pune, PIN code 411001", "Pune, PIN code 411001" },
+            { "Error code 40404", "Error code 40404" },
+            { "Order 123456 is on its way", "Order 123456 is on its way" },
+            { "Meeting at 12:30 on 2026-12-23", "Meeting at 12:30 on 2026-12-23" },
+            { "₹ 5,000.00 was paid", "₹ 5,000.00 was paid" },
+            { "Written in clean code in 1991 by hand", "Written in clean code in 1991 by hand" },
+        };
+        for (String[] c : cases) is(c[0], c[1], Discreet.codes(c[0]));
+
+        Node page = add(null, "FrameLayout");
+        text(page, "Your verification code is");
+        text(page, "583920");
+        Node field = add(page, "EditText");
+        field.editable = true;
+        field.text = "583920";
+        field.error = "Your code: 583920";
+        List<Node> all = List.of(page, page.children.get(0), page.children.get(1), field);
+        Discreet.hide(all, "mail", false, "Chat"::equals);
+        is("a code in a line of its own", left, page.children.get(1).text);
+        is("a verification field can be filled by the system", left, field.text);
+        is("an error can repeat a code", "Your code: " + left, field.error);
+
+        Node number = add(null, "TextView");
+        number.text = "583 920";
+        Discreet.hide(List.of(number), "example.authenticator", false, "Chat"::equals);
+        is("an app that shows codes", left, number.text);
+        number.text = "583920";
+        Discreet.hide(List.of(number), "calculator", false, "Chat"::equals);
+        is("a number in another app", "583920", number.text);
+
+        Node shade = add(null, "ScrollView"), row = add(shade, "FrameLayout"), top = add(row, "LinearLayout");
+        shade.scrollable = true;
+        row.id = "expandableNotificationRow";
+        row.clickable = true;
+        row.description = "Rent is due";
+        Node icon = add(top, "ImageView");
+        icon.id = "icon";
+        icon.description = "Chat";
+        text(top, "Asha").id = "title";
+        text(top, "Rent is due").id = "text";
+        Node reply = add(row, "Button");
+        reply.clickable = true;
+        reply.id = "action0";
+        reply.text = "Copy 583920";
+        reply.hint = reply.error = reply.state = "Rent is due";
+        List<Node> nodes = new java.util.ArrayList<>();
+        gather(shade, nodes);
+        Discreet.hide(nodes, "com.android.systemui", true, "Chat"::equals);
+        String said = listing(shade);
+        is("a notification keeps its app and its buttons", "true", String.valueOf(said.contains("Chat") && said.contains(Discreet.CONTENT) && said.contains("Copy " + left)));
+        is("and not what it says", "false", String.valueOf(said.contains("Asha") || said.contains("Rent")));
+        is("a notification cannot leak through its hints", "", reply.hint + reply.state + reply.error);
+    }
+
+    private static void gather(Node n, List<Node> out) {
+        out.add(n);
+        for (Node c : n.children) gather(c, out);
+    }
+
+    private static void names() {
+        Node screen = add(null, "FrameLayout");
+        text(screen, "Alarms");
+        Node tab = add(screen, "TextView");
+        tab.roleHint = "Tab";
+        tab.description = "Alarms";
+        Node all = add(screen, "Button");
+        all.clickable = true;
+        all.text = "Delete all";
+        Node wifi = add(screen, "LinearLayout");
+        wifi.clickable = true;
+        wifi.text = "Wi-Fi assistant";
+        List<Outline.Line> lines = Outline.of(screen);
+        is("a tab comes before a title of the same name", "Tab", Outline.named(lines, "alarms").get(0).role);
+        Node words = add(screen, "TextView"), torch = add(screen, "Switch");
+        words.clickable = torch.clickable = torch.checkable = true;
+        words.text = "Torch";
+        torch.description = "Torch";
+        is("of a switch and its words the switch is meant", "Switch", Outline.named(Outline.of(screen), "Torch").get(0).role);
+        is("a name that begins a longer one is enough", "Wi-Fi assistant", Outline.nearly(lines, "wi-fi").name);
+        Node times = add(screen, "Button");
+        times.clickable = true;
+        times.description = "multiply";
+        is("a sign finds the key that is called by its word", "multiply", Outline.named(Outline.of(screen), "×").get(0).name);
+        is("one alarm finds the page of alarms", "Alarms", Outline.named(lines, "Alarm").get(0).name);
+        is("a line copied from the listing is a name", "Delete all", Outline.named(lines, "Button \"Delete all\" @12,34").get(0).name);
+        is("names that share a word", "true false", Outline.akin("About phone", "About device") + " " + Outline.akin("Storage", "About device"));
+        is("half a word is not", "null", String.valueOf(Outline.nearly(lines, "wi-fi ass")));
+        is("words in the middle are not: a search is no voice search", "null", String.valueOf(Outline.nearly(lines, "assistant")));
+        Node all2 = add(screen, "Button");
+        all2.clickable = true;
+        all2.text = "Pay now";
+        is("what pays is pressed by its whole name only", "null", String.valueOf(Outline.nearly(Outline.of(screen), "delete")));
+        is("also when the words begin its name", "null", String.valueOf(Outline.nearly(Outline.of(screen), "pay")));
+        all.id = "remove";
+        is("an id does not choose a destructive action", "0", String.valueOf(Outline.named(Outline.of(screen), "remove").size()));
+        Node send = add(screen, "Button");
+        send.clickable = true;
+        send.text = "Send";
+        send.description = "Message";
+        is("one word of a combined name cannot send", "0", String.valueOf(Outline.named(Outline.of(screen), "Message").size()));
+        send.description = "";
+        send.text = "Delete";
+        is("a keyboard alias cannot delete", "0", String.valueOf(Outline.named(Outline.of(screen), "backspace").size()));
+        is("its exact name still works", "Delete", Outline.named(Outline.of(screen), "Delete").get(0).name);
+        send.text = "Delete all";
+        is("two identical labels stay ambiguous", "2", String.valueOf(Outline.named(Outline.of(screen), "Button \"Delete all\"").size()));
+    }
+
+    private static void touch() {
+        Node row = box(0, 0, 1000, 100);
+        row.clickable = true;
+        Node button = box(400, 0, 600, 100);
+        int[] p = Outline.touchPoint(row, List.of(button));
+        is("the finger avoids a button inside the row", "250,50", p[0] + "," + p[1]);
+        is("nothing free, no point", "null", String.valueOf((Object) Outline.touchPoint(row, List.of(box(0, 0, 1000, 100)))));
+        Node bar = add(null, "FrameLayout"), under = add(bar, "View"), over = add(bar, "View");
+        under.order = 2;
+        over.order = 1;
+        is("the order in which things are drawn decides, not the order in the tree", "false", String.valueOf(over.isOver(under, true)));
+    }
+
+    private static int number(Outline.Numbers numbers, Node root, int line) {
+        List<Outline.Line> lines = Outline.of(root);
+        numbers.assign(lines);
+        return lines.get(line).number;
+    }
+
+    private static Node box(int left, int top, int right, int bottom) {
+        Node n = new Node();
+        n.left = left; n.top = top; n.right = right; n.bottom = bottom;
+        return n;
+    }
+
+    private static Node add(Node parent, String className) {
+        Node n = box(0, 0, 10, 10);
+        n.className = className;
+        n.parent = parent;
+        if (parent != null) parent.children.add(n);
+        return n;
+    }
+
+    private static Node text(Node parent, String text) {
+        Node n = add(parent, "android.widget.TextView");
+        n.text = text;
+        return n;
+    }
+
+    private static Node web(Node parent, String className, String text) {
+        Node n = add(parent, className);
+        n.web = true;
+        n.text = text;
+        return n;
+    }
+
+    private static String listing(Node root) {
+        List<String> out = new ArrayList<>();
+        for (Outline.Line l : Outline.of(root)) out.add("  ".repeat(l.depth) + l.label() + (l.value.isEmpty() ? "" : " = " + Outline.quote(l.value)) + (l.states.isEmpty() ? "" : " (" + l.states + ")"));
+        return String.join("\n", out);
+    }
+
+    private static void is(String what, String want, String got) {
+        if (want.equals(got)) return;
+        failed++;
+        System.out.println("FAILED " + what + "\n  want: " + want.replace("\n", "\n        ") + "\n  got:  " + got.replace("\n", "\n        "));
+    }
+}

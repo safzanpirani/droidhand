@@ -1,0 +1,51 @@
+# A version tag builds the files of a release and puts them into a draft. A person publishes it.
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      SDK: /home/runner/sdk
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      # The phone's part. The same source gives the same bytes with this JDK and this SDK.
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platforms;android-36" "build-tools;36.0.0" >/dev/null
+      - run: sh phone/test.sh
+      - run: ANDROID_HOME=$SDK sh phone/build.sh
+      - run: ANDROID_HOME=$SDK sh examples/packing-list/build.sh
+      # The command for the computer, with the jar inside. zig links the two for the Mac from here.
+      - run: pip install --quiet ziglang==0.15.2 cargo-zigbuild==0.21.4
+      - name: Build and pack
+        run: |
+          mkdir out
+          cp dist/droidhand.jar examples/packing-list/packing-list.apk out/
+          while read -r name target; do
+            rustup target add "$target"
+            case $target in
+              *darwin) cargo zigbuild --release --locked --target "$target" ;;
+              *) RUSTFLAGS='-C linker=rust-lld' cargo build --release --locked --target "$target" ;;
+            esac
+            mkdir -p "pack/$name/droidhand"
+            cp "target/$target/release/droidhand" LICENSE-APACHE LICENSE-MIT THIRD-PARTY-NOTICES.txt "pack/$name/droidhand/"
+            tar czf "out/droidhand-$name.tar.gz" -C "pack/$name" droidhand
+          done <<'LIST'
+          linux-x86_64 x86_64-unknown-linux-musl
+          linux-arm64 aarch64-unknown-linux-musl
+          macos-x86_64 x86_64-apple-darwin
+          macos-arm64 aarch64-apple-darwin
+          LIST
+          cd out && sha256sum * | tee SHA256SUMS
+      - uses: actions/upload-artifact@v5
+        with: { name: release, path: out }
+      - if: startsWith(github.ref, 'refs/tags/')
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes out/*
+        env:
+          GH_TOKEN: ${{ github.token }}

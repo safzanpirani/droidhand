@@ -1,0 +1,31 @@
+# Expected pattern, tab, steps. Every case is one call. Nothing is changed for good.
+# Settings: a long list, a name below the screen, back
+"read":"Item ..Storage	[{"step":"launch","path":"Settings"},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"About device"}},{"step":"read","text":"Storage"}]
+RadioButton ..Dark mode	[{"step":"launch","path":"Settings"},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"Display & brightness"}},{"step":"read","text":"Dark mode"},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"back"}},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"Battery"}}]
+# Keys without a text field would press what has the focus: nothing may be sent
+focus_not_verified","message":"[^"]*","retryable":true,"sent":false	[{"step":"launch","path":"Settings"},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"About device"}},{"step":"act","kind":{"action":"type_text","text":"about phone"}}]
+# A name that is not there: said, and not something else pressed
+no control is named	[{"step":"launch","path":"Settings"},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"Voice searchx"}}]
+# Calculator: signs, keys of its own
+Result: 17,?821	[{"step":"launch","path":"Calculator"},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"AC"}},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"3"}},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"8"}},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"7"}},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"×"}},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"4"}},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"6"}},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"+"}},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"1"}},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"9"}},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"="}}]
+Result: 144	[{"step":"launch","path":"Calculator"},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"AC"}},{"step":"act","kind":{"action":"type_text","text":"12*12"}},{"step":"act","kind":{"action":"hotkey","keys":["enter"]}}]
+# A web form: every language, boxes, a page that slides for the keyboard, what the server got
+Zoë 😀 नमस्ते	[{"step":"launch","path":"https://httpbin.org/forms/post"},{"step":"act","kind":{"action":"set_value","value":"Zoë 😀 नमस्ते"},"target":{"by":"locator","name":"Customer name:"}},{"step":"act","kind":{"action":"set_value","value":"0123"},"target":{"by":"locator","name":"Telephone:"}},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"Medium"}},{"step":"act","kind":{"action":"set_value","value":"on"},"target":{"by":"locator","name":"Bacon"}},{"step":"act","kind":{"action":"set_value","value":"on"},"target":{"by":"locator","name":"Onion"}},{"step":"act","kind":{"action":"set_value","value":"ring twice"},"target":{"by":"locator","name":"Delivery instructions:"}},{"step":"read","text":"Customer name"}]
+looks on.*looks off.*looks on	[{"step":"launch","path":"https://httpbin.org/forms/post"},{"step":"act","kind":{"action":"set_value","value":"on"},"target":{"by":"locator","name":"Bacon"}},{"step":"act","kind":{"action":"set_value","value":"on"},"target":{"by":"locator","name":"Onion"}},{"step":"read","text":"CheckBox"}]
+custname.*Asha	[{"step":"launch","path":"https://httpbin.org/forms/post"},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"Customer name:"}},{"step":"act","kind":{"action":"type_text","text":"Asha"}},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"Telephone:"}},{"step":"act","kind":{"action":"type_text","text":"5550"}},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"Submit order"}},{"step":"wait","condition":{"kind":"text_present","text":"custname"},"timeout_ms":8000},{"step":"read","text":"custname"}]
+Edit ..Telephone:.. = ..5550	[{"step":"launch","path":"https://httpbin.org/forms/post"},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"Customer name:"}},{"step":"act","kind":{"action":"type_text","text":"Asha"}},{"step":"act","kind":{"action":"invoke"},"target":{"by":"locator","name":"Telephone:"}},{"step":"act","kind":{"action":"type_text","text":"5550"}},{"step":"read","text":"Telephone"}]
+# A long article: to a heading far below, and up again
+found .*Physics|Physics.. is on the screen	[{"step":"launch","path":"https://en.wikipedia.org/wiki/Cello"},{"step":"act","kind":{"action":"scroll","until":"Physics"}}]
+Article	[{"step":"launch","path":"https://en.wikipedia.org/wiki/Viola"},{"step":"act","kind":{"action":"scroll","delta_y":-10}},{"step":"act","kind":{"action":"scroll","delta_y":40}},{"step":"read","text":"Article"}]
+# A list with rows that are cut at the edge
+"read":"1[.] .*\\n12[.] 	[{"step":"launch","path":"Settings"},{"step":"read","count":12}]
+# Notifications open and close
+"package":"com.android.systemui"	[{"step":"act","kind":{"action":"hotkey","keys":["notifications"]}}]
+"locked":false	[{"step":"act","kind":{"action":"hotkey","keys":["back"]}},{"step":"act","kind":{"action":"hotkey","keys":["home"]}}]
+# A value from one app typed into another
+Edit ..Customer name:.. = ..Settings	[{"step":"launch","path":"Settings"},{"step":"read","text":"Settings","as":"title"},{"step":"launch","path":"https://httpbin.org/forms/post"},{"step":"act","kind":{"action":"set_value","value":"{title}"},"target":{"by":"locator","name":"Customer name:"}}]
+# A page with one field: the text goes there
+Field.*done|the only field	[{"step":"launch","path":"Settings"},{"step":"act","kind":{"action":"type_text","text":"bluetooth"}}]
+# Checks
+"answer":"yes"	[{"step":"launch","path":"Settings"},{"step":"expect","text":"Bluetooth"}]
+expected_unknown	[{"step":"launch","path":"Settings"},{"step":"expect","text":"Nonsuch","timeout_ms":300}]

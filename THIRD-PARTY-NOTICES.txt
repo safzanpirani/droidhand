@@ -1,0 +1,10 @@
+Third-party notices
+
+How ShellContext.java builds an Android context in a process that is no app, and how Apps.java
+starts an activity through the activity manager, is learned from Workarounds.java and
+FakeContext.java of scrcpy (https://github.com/Genymobile/scrcpy), Copyright (C) 2018 Genymobile, Copyright (C) 2018-2026
+Romain Vimont, licensed under the Apache License, Version 2.0. The text of that licence is in
+LICENSE-APACHE.
+
+handsets (https://github.com/elliotgao2/handsets, MIT) showed how fast a UiAutomation is that stays
+open. No code was taken from it.
