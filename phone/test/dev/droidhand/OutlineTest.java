@@ -478,6 +478,20 @@ public final class OutlineTest {
             below.look(Outline.of(list), list, "order");
         }
         is("rows below a title that stays", "A B C D E F G", String.join(" ", below.first(20)).replaceAll("Text \"Order (.)\"", "$1"));
+        // A title that stays says nothing about the rows below it.
+        for (String title : new String[] { "Today", "" }) {
+            Rows apart = new Rows();
+            for (int from : new int[] { 0, 6 }) {
+                String[][] orders = new String[5][];
+                for (int i = 0; i < 5; i++) orders[i] = new String[] { "Order " + (char) ('A' + from + i) };
+                Node list = shop(orders);
+                move(list, 200);
+                if (!title.isEmpty()) node(list, "TextView", 5, 0, 210, 1000, 290).text = title;
+                for (Node row : list.children) if (row.source != 5) move(row, 100);
+                apart.look(Outline.of(list), list, "order");
+            }
+            is("rows that have all changed below a title" + title, "A B C D E G H I J K true", String.join(" ", apart.first(20)).replaceAll("Text \"Order (.)\"", "$1") + " " + apart.jumped);
+        }
         // Two whole rows at one place, in one box.
         Rows rows = new Rows();
         for (String second : new String[] { "Bread", "Tea" }) {
