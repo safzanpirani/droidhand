@@ -336,19 +336,17 @@ final class Work {
     // ── several steps ───────────────────────────────────────────────────────
 
     /** Values that earlier steps read under a name, for later steps, also in another app. */
-    private final java.util.Map<String, String> kept = new java.util.HashMap<>();
+    private final Kept kept = new Kept();
     /** An app was opened or a field was set without a touch or a key. */
     private boolean acted;
 
     /** The step with {name} replaced by what was read under that name. */
-    private JSONObject filled(JSONObject step) throws JSONException {
-        if (kept.isEmpty() || step.toString().indexOf('{', 1) < 0) return step;
-        String json = step.toString();
-        for (java.util.Map.Entry<String, String> k : kept.entrySet()) {
-            String value = JSONObject.quote(k.getValue());
-            json = json.replace("{" + k.getKey() + "}", value.substring(1, value.length() - 1));
-        }
-        return new JSONObject(json);
+    private JSONObject filled(JSONObject step) throws JSONException, Refusal {
+        String json = step.toString(), full = kept.fill(json, value -> {
+            String quoted = JSONObject.quote(value);
+            return quoted.substring(1, quoted.length() - 1);
+        });
+        return full.equals(json) ? step : new JSONObject(full);
     }
 
     /**
@@ -398,6 +396,7 @@ final class Work {
             JSONObject step = steps.getJSONObject(i), condition = step.optJSONObject("condition");
             if (step.optString("step").matches("act|launch|front")) Guard.touches(screen.unwatched(), nobody);
             needEarlier |= condition != null && condition.optBoolean("new");
+            if (step.optString("step").equals("read")) kept.name(step.optString("as"));
         }
         // While the person's finger is at work, a batch that wants to act waits for it to rest.
         for (long until = started + STILL_MAX_MS; steps != null && steps.length() > 0 && screen.lastTouch() > SystemClock.uptimeMillis() - STILL_MS && SystemClock.uptimeMillis() < until; ) SystemClock.sleep(100);
@@ -405,7 +404,7 @@ final class Work {
         guard.begin(started - STILL_MS);
         int failed = 0;
         for (int i = 0; steps != null && i < steps.length() && ok; i++) {
-            JSONObject step = filled(steps.getJSONObject(i)), out = new JSONObject();
+            JSONObject step = steps.getJSONObject(i), out = new JSONObject();
             // Whether something was sent is told for each step by itself.
             acted = false;
             input = new Input(screen.ui());
@@ -420,6 +419,7 @@ final class Work {
             try {
                 Object result;
                 guard.check(SystemClock.elapsedRealtime(), screen.lastTouch());
+                step = filled(step);
                 if (needEarlier && step.optString("step").matches("act|launch|front")) earlier = look().lines;
                 switch (step.optString("step")) {
                     case "front": result = front(step.getString("app")); break;
@@ -496,113 +496,105 @@ final class Work {
      * a list, or the lines with certain words. A list goes on until enough rows have been read.
      */
     private JSONObject values(JSONObject step) throws Exception {
-        String words = Outline.clean(step.optString("text")).toLowerCase(Locale.ROOT);
+        String words = Outline.clean(step.optString("text")).toLowerCase(Locale.ROOT), name = step.optString("as");
         int count = step.optInt("count", 0);
         note = "";
+        // What an earlier step has read under this name is not the answer of this one.
+        kept.forget(name);
         if (isClipboard(step.optJSONObject("target"))) {
             ClipData clip = screen.context.getSystemService(ClipboardManager.class).getPrimaryClip();
             CharSequence has = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).coerceToText(screen.context);
             JSONObject out = new JSONObject().put("read", has == null ? "the clipboard is empty" : has.toString()).put("detail", "");
-            if (step.optString("as").isEmpty()) return out;
-            kept.put(step.optString("as"), has == null ? "" : has.toString());
-            return out.put("value", kept.get(step.optString("as")));
+            return name.isEmpty() ? out : keep(out, name, has == null ? "" : has.toString(), "the clipboard");
         }
         screen.ticks(current());
         Outline.Line on = step.has("target") ? find(step.getJSONObject("target")) : null;
         Screen.View v = view;
+        if (count > 0) return first(v, on, count, words, name);
         StringBuilder out = new StringBuilder();
-        if (count > 0) {
-            // Results may still be on their way.
-            for (long until = SystemClock.uptimeMillis() + APPEAR_MS; on == null && SystemClock.uptimeMillis() < until; ) {
-                Node there = mainList(v);
-                if (there != null && !rows(there, "").isEmpty()) break;
-                screen.awaitEvent(screen.lastEvent(), SystemClock.uptimeMillis() + 250);
-                v = look();
-            }
-            Node list = on == null ? mainList(v) : on.node;
-            while (list != null && !list.scrollable) list = list.parent;
-            // A short page has rows and no list around them.
-            if (list == null) list = v.panes.isEmpty() ? new Node() : v.panes.get(0).top;
-            java.util.LinkedHashMap<String, String> rows = new java.util.LinkedHashMap<>();
-            for (int i = 0; i < 30; i++) {
-                boolean had = false;
-                for (Outline.Line l : rows(list, words)) {
-                    // A row that is cut at the edge lacks some of its words. At the upper edge it was whole
-                    // before; at the lower one it comes again, and the longer line counts.
-                    if (i > 0 && list.moreBefore && l.node.top <= list.top) continue;
-                    String line = l.says(), old = rows.get(l.parts.get(0));
-                    if (old == null || old.length() < line.length()) rows.put(l.parts.get(0), line);
-                    had |= old == null;
-                }
-                if (rows.size() >= count || !list.moreAfter || !had && words.isEmpty()) break;
-                long source = list.source;
-                if (!turn(list, true, .6)) break;
-                list = null;
-                for (Screen.Pane p : view.panes) for (Node n : p.nodes) if (n.source == source && n.scrollable) list = n;
-                if (list == null) break;
-            }
-            int n = 0;
-            for (String row : rows.values()) if (n++ < count) out.append(n).append(". ").append(row).append('\n');
-            if (rows.size() < count) out.append("(that is all the list has)\n");
-        } else {
-            for (long until = SystemClock.uptimeMillis() + 800; on == null && !words.isEmpty() && !contains(v, words) && SystemClock.uptimeMillis() < until; ) {
-                screen.awaitEvent(screen.lastEvent(), SystemClock.uptimeMillis() + 200);
-                v = look();
-            }
-            int depth = -1;
-            for (Outline.Line l : v.lines) {
-                if (on != null) {
-                    if (l == on) depth = l.depth;
-                    else if (depth < 0) continue;
-                    else if (l.depth <= depth) break;
-                }
-                if (!words.isEmpty() && !l.says().toLowerCase(Locale.ROOT).contains(words)) continue;
-                for (int i = Math.max(0, depth); i < l.depth; i++) out.append("  ");
-                // A line is cut where it gets long; one that was asked for is given whole.
-                String whole = l == on ? Outline.clean(l.node.text) : "";
-                out.append(whole.length() > 200 ? l.role + " " + Outline.quote(whole) : l.says()).append('\n');
-            }
-            if (out.length() == 0 && !words.isEmpty()) for (Screen.Pane p : screen.read(true).panes) for (Node n : p.nodes) {
-                String has = Outline.clean(n.text.isEmpty() ? n.description : n.text);
-                if (n.web && !n.visible && n.children.isEmpty() && has.toLowerCase(Locale.ROOT).contains(words)) out.append(Outline.role(n, n)).append(' ').append(Outline.quote(has)).append(" (outside the screen)\n");
-            }
-            // That something is not there is an answer too, for example after deleting it.
-            if (out.length() == 0) out.append("nothing on the screen contains it");
+        for (long until = SystemClock.uptimeMillis() + 800; on == null && !words.isEmpty() && !(name.isEmpty() ? contains(v, words) : Kept.isThere(v.lines, words)) && SystemClock.uptimeMillis() < until; ) {
+            screen.awaitEvent(screen.lastEvent(), SystemClock.uptimeMillis() + 200);
+            v = look();
         }
-        String said = out.toString().trim();
-        String name = step.optString("as");
+        int depth = -1;
+        List<Outline.Line> within = new ArrayList<>();
+        for (Outline.Line l : v.lines) {
+            if (on != null) {
+                if (l == on) depth = l.depth;
+                else if (depth < 0) continue;
+                else if (l.depth <= depth) break;
+            }
+            within.add(l);
+            if (!words.isEmpty() && !l.says().toLowerCase(Locale.ROOT).contains(words)) continue;
+            for (int i = Math.max(0, depth); i < l.depth; i++) out.append("  ");
+            // A line is cut where it gets long; one that was asked for is given whole.
+            String whole = l == on ? Outline.clean(l.node.text) : "";
+            out.append(whole.length() > 200 ? l.role + " " + Outline.quote(whole) : l.says()).append('\n');
+        }
         if (!name.isEmpty()) {
-            // Under a name goes the value alone: what a field holds, else the words themselves.
-            Outline.Line one = on;
-            if (one == null && count == 0) for (Outline.Line l : v.lines) if (l.says().toLowerCase(Locale.ROOT).contains(words)) { one = l; break; }
-            String value = one == null ? said : one.node.editable ? one.node.text : !one.value.isEmpty() ? one.value : one.node.text.isEmpty() ? one.name : one.node.text;
-            if (value.contains(Discreet.CODE) || value.contains(Discreet.CONTENT)) throw new Refusal("left_out", "a part of it is left out, so it cannot be used", "ask with private");
-            if (kept.size() > 50) kept.clear();
-            if (one != null && one.node.password) throw new Refusal("protected", "what a password field holds is not told");
-            kept.put(name, value);
-            return new JSONObject().put("read", said).put("value", value).put("detail", note);
+            // Under a name goes the value alone, and only when it is clear which one.
+            Outline.Line one = on != null && words.isEmpty() ? on : Kept.meant(within, words);
+            if (one.node.password) throw new Refusal("protected", "what a password field holds is not told");
+            return keep(new JSONObject().put("read", out.toString().trim()).put("detail", note), name, Kept.value(one), one.label());
         }
-        return new JSONObject().put("read", said).put("detail", note);
+        if (out.length() == 0 && !words.isEmpty()) for (Screen.Pane p : screen.read(true).panes) for (Node n : p.nodes) {
+            String has = Outline.clean(n.text.isEmpty() ? n.description : n.text);
+            if (n.web && !n.visible && n.children.isEmpty() && has.toLowerCase(Locale.ROOT).contains(words)) out.append(Outline.role(n, n)).append(' ').append(Outline.quote(has)).append(" (outside the screen)\n");
+        }
+        // That something is not there is an answer too, for example after deleting it.
+        if (out.length() == 0) out.append("nothing on the screen contains it");
+        return new JSONObject().put("read", out.toString().trim()).put("detail", note);
     }
 
-    /** The rows of a list: what lies directly in it and has words. */
-    private List<Outline.Line> rows(Node list, String words) {
-        List<Outline.Line> all = new ArrayList<>();
-        int depth = -1, top = Integer.MAX_VALUE;
-        for (Outline.Line l : view.lines) {
-            if (l.node == list) { depth = l.depth; continue; }
-            if (depth < 0 && !list.scrollable && l.node.isInside(list)) depth = l.depth - 1;
-            if (depth < 0) continue;
-            if (l.depth <= depth) break;
-            if (l.name.isEmpty() || !words.isEmpty() && !l.says().toLowerCase(Locale.ROOT).contains(words)) continue;
-            top = Math.min(top, l.depth);
-            all.add(l);
+    /** Carries a value on under a name and says so. */
+    private JSONObject keep(JSONObject out, String name, String value, String from) throws JSONException, Refusal {
+        kept.put(name, value, from);
+        return out.put("value", value);
+    }
+
+    /** The first rows of a list, or of those with certain words. */
+    private JSONObject first(Screen.View v, Outline.Line on, int count, String words, String name) throws Exception {
+        // Results may still be on their way.
+        for (long until = SystemClock.uptimeMillis() + APPEAR_MS; on == null && SystemClock.uptimeMillis() < until; ) {
+            Node there = mainList(v);
+            if (there != null && !Rows.of(v.lines, there, "").isEmpty()) break;
+            screen.awaitEvent(screen.lastEvent(), SystemClock.uptimeMillis() + 250);
+            v = look();
         }
-        List<Outline.Line> rows = new ArrayList<>();
-        boolean touch = false;
-        for (Outline.Line l : all) touch |= l.depth == top && l.role.matches("Item|Link|Switch|CheckBox|RadioButton");
-        for (Outline.Line l : all) if (l.depth == top && (!touch || l.role.matches("Item|Link|Switch|CheckBox|RadioButton"))) rows.add(l);
-        return rows;
+        Node list = on == null ? mainList(v) : on.node;
+        while (list != null && !list.scrollable) list = list.parent;
+        // A short page has rows and no list around them.
+        if (list == null) list = v.panes.isEmpty() ? new Node() : v.panes.get(0).top;
+        Rows rows = new Rows();
+        // Why there are fewer rows than were asked for. A list has ended only when it says so.
+        String end = "that is all the list has", more = "the list goes on, and more rows could not be read", why = more;
+        for (int i = 0, idle = 0; i < 30; i++) {
+            idle = rows.look(view.lines, list, words) > 0 ? 0 : idle + 1;
+            boolean ended = !list.moreAfter;
+            if (ended) why = list.scrollable && !list.moreBefore ? "the list does not tell whether it goes on" : end;
+            if (rows.size() >= count || ended || idle > 2 && words.isEmpty()) break;
+            long source = list.source;
+            int window = list.window;
+            if (!turn(list, true, .6)) {
+                // A web page says that it goes on even at its end.
+                why = list.web ? end : more;
+                break;
+            }
+            list = null;
+            why = more;
+            for (Screen.Pane p : view.panes) for (Node n : p.nodes) if (n.source == source && n.window == window && n.scrollable) list = n;
+            if (list == null) { why = "the list has gone from the screen"; break; }
+        }
+        StringBuilder read = new StringBuilder();
+        int n = 0;
+        for (String row : rows.first(count)) read.append(++n).append(". ").append(row).append('\n');
+        String values = read.toString().trim();
+        if (rows.jumped) read.append("(the list jumped, so rows between these may be missing)\n");
+        if (n < count) read.append('(').append(why).append(")\n");
+        JSONObject out = new JSONObject().put("read", read.toString().trim()).put("detail", note);
+        if (name.isEmpty()) return out;
+        if (rows.jumped || n < count && !why.equals(end)) throw new Refusal("not_found", "only " + n + " of " + count + " rows were read for certain: " + (rows.jumped ? "the list jumped" : why));
+        return keep(out, name, values, "the list");
     }
 
     // ── opening ─────────────────────────────────────────────────────────────

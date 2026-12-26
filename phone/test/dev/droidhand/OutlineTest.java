@@ -88,6 +88,8 @@ public final class OutlineTest {
         discreet();
         numbers();
         neighbours();
+        rows();
+        kept();
         names();
         touch();
         pages();
@@ -392,6 +394,100 @@ public final class OutlineTest {
         List<Integer> out = new ArrayList<>(a);
         out.retainAll(b);
         return out;
+    }
+
+    private static final String[] PAYMENTS = { "Swiggy|₹240|12 Dec", "Swiggy|₹1,180|11 Dec", "Amazon|₹99|10 Dec", "Swiggy|₹75|9 Dec", "Swiggy|₹75|9 Dec", "Rent|₹900|8 Dec", "Swiggy|₹75|9 Dec", "Amazon|₹99|10 Dec" };
+
+    /** What a list of rows, 200 high in a window of 1000, shows when it has been scrolled so far. `fresh` boxes are new in every look. */
+    private static Node payments(int scrolled, boolean fresh) {
+        Node list = node(null, "RecyclerView", 1, 0, 100, 1000, 1100);
+        list.scrollable = true;
+        list.moreBefore = scrolled > 0;
+        list.moreAfter = scrolled + 1000 < PAYMENTS.length * 200;
+        for (int i = 0; i < PAYMENTS.length; i++) {
+            int top = 100 + i * 200 - scrolled;
+            if (top + 200 <= 100 || top >= 1100) continue;
+            Node row = node(list, "LinearLayout", 10 + (fresh ? scrolled + i : i % 6) * 10, 0, Math.max(100, top), 1000, Math.min(1100, top + 200));
+            row.clickable = true;
+            String[] words = PAYMENTS[i].split("\\|");
+            // A row that is cut at the lower edge does not have all its words yet.
+            for (int w = 0; w < words.length; w++) if (top + w * 60 < 1100) node(row, "TextView", 0, 0, Math.max(100, top + w * 60), 500, top + w * 60 + 60).text = words[w];
+        }
+        return list;
+    }
+
+    private static String read(boolean fresh, String words, int... scrolled) {
+        Rows rows = new Rows();
+        for (int at : scrolled) {
+            Node list = payments(at, fresh);
+            rows.look(Outline.of(list), list, words);
+        }
+        return String.join("\n", rows.first(20)) + (rows.jumped ? "\njumped" : "");
+    }
+
+    private static void rows() {
+        List<String> all = new ArrayList<>(), swiggy = new ArrayList<>();
+        for (String p : PAYMENTS) all.add("Item \"" + p.replace("|", ", ") + "\"");
+        for (String line : all) if (line.contains("Swiggy")) swiggy.add(line);
+        is("rows that begin alike are rows of their own", String.join("\n", all.subList(0, 5)), read(false, "", 0));
+        for (boolean fresh : new boolean[] { false, true }) {
+            is("a row that is seen again after a scroll is told once", String.join("\n", all), read(fresh, "", 0, 350, 600));
+            is("a list that did not move has no more rows", String.join("\n", all.subList(0, 5)), read(fresh, "", 0, 0));
+        }
+        is("rows with certain words", String.join("\n", swiggy), read(false, "swiggy", 0, 350, 600));
+        Node list = payments(0, false);
+        Node order = list.children.get(1);
+        for (int i = 0; i < 9; i++) node(order, "TextView", 0, 0, 300, 500, 360).text = "Dish " + i;
+        Rows long_ = new Rows();
+        long_.look(Outline.of(list), list, "");
+        is("a row with many words is not left out", "true", String.valueOf(long_.size() == 5 && long_.first(2).get(1).contains("Swiggy, ₹1,180, 11 Dec, Dish 0")));
+        Rows apart = new Rows();
+        apart.look(Outline.of(list), list, "");
+        Node other = shop(new String[] { "Milk" });
+        apart.look(Outline.of(other), other, "");
+        is("two looks without a common row", "true", String.valueOf(apart.jumped));
+    }
+
+    private static void kept() {
+        Node cart = add(null, "FrameLayout");
+        cart.bottom = 1000;
+        text(cart, "Subtotal ₹400");
+        is("a word is not found inside another one", "not_found", refusal(() -> Kept.meant(Outline.of(cart), "Total")));
+        is("what is not there is no value", "not_found", refusal(() -> Kept.meant(Outline.of(cart), "Tax")));
+        is("nor is the first line, when nothing was asked for", "invalid_request", refusal(() -> Kept.meant(Outline.of(cart), "")));
+        text(cart, "Total ₹450");
+        text(cart, "Total savings of ₹50");
+        is("the name with a figure after it comes first", "Total ₹450", meant(cart, "total"));
+        is("part of a name, when there is one", "Total savings of ₹50", meant(cart, "savings"));
+        text(cart, "Total ₹450");
+        is("the same said twice is one value", "Total ₹450", meant(cart, "Total"));
+        text(cart, "Total ₹470");
+        is("two values are not guessed at", "ambiguous_target", meant(cart, "Total"));
+        text(cart, "合计金额 ₹450");
+        is("languages that write their words together", "合计金额 ₹450", meant(cart, "合计"));
+        Node field = add(cart, "EditText");
+        field.editable = true;
+        field.hint = field.text = "City";
+        is("a field that shows its hint holds nothing", "", meant(cart, "City"));
+
+        Kept kept = new Kept();
+        kept.name("sum");
+        is("nothing was read, nothing is typed", "not_found", refusal(() -> kept.fill("{\"text\":\"{sum}\"}", v -> v)));
+        is("an empty value is no value", "not_found", refusal(() -> kept.put("sum", " ", "the field")));
+        is("a code is left out", "left_out", refusal(() -> kept.put("sum", Discreet.CODE, "the field")));
+        try {
+            kept.name("a");
+            kept.put("a", "{sum}", "");
+            kept.put("sum", "₹450", "");
+            is("each name is replaced once, others stay", "₹450 {sum} {x} {", kept.fill("{sum} {a} {x} {", v -> v));
+        } catch (Refusal e) { is("values are carried on", "", e.getMessage()); }
+        kept.forget("sum");
+        is("a step that reads anew forgets the value before", "not_found", refusal(() -> kept.fill("{sum}", v -> v)));
+    }
+
+    private static String meant(Node root, String words) {
+        for (int i = 0; i < root.children.size(); i++) { root.children.get(i).top = i * 10; root.children.get(i).bottom = i * 10 + 10; }
+        try { return Kept.value(Kept.meant(Outline.of(root), words)); } catch (Refusal e) { return e.code; }
     }
 
     private static void discreet() {

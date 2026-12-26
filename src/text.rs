@@ -152,11 +152,15 @@ pub fn show(reply: &Json) -> String {
     let steps = result.list("steps");
     for (i, step) in steps.iter().enumerate() {
         let did = step.get("result");
-        let said: Vec<_> = ["read", "detail"]
+        let mut said: Vec<_> = ["read", "detail"]
             .iter()
-            .map(|k| did.text(k))
+            .map(|k| did.text(k).to_string())
             .filter(|s| !s.is_empty())
             .collect();
+        if !did.text("value").is_empty() {
+            let value = did.text("value").replace('\n', "\\n");
+            said.push(format!("carried on as \"{value}\""));
+        }
         let line = if step.is("ok") {
             format!("done {}", said.join("; "))
         } else {
@@ -255,6 +259,14 @@ fn a_reply_as_text() {
         "1. done opened Clock\n2. FAILED not_found: no control is named \"Nap\"; the list has Alarm\n\
          Step 2 failed. Something was sent to the phone: look before you repeat it.\n\n\
          Clock · Alarms\n[s1:3] Text \"ü 🙂\"\n[s1:4] Button \"Add\"\nAlso on the screen: Chat\n"
+    );
+    let carried = Json::parse(
+        r#"{"ok":true,"result":{"steps":[{"ok":true,"result":{"read":"Text \"Subtotal ₹400\"\nText \"Total ₹450\"","value":"Total ₹450","detail":""}}]}}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        show(&carried),
+        "1. done Text \"Subtotal ₹400\"\nText \"Total ₹450\"; carried on as \"Total ₹450\"\n"
     );
     let refused = Json::parse(
         r#"{"ok":false,"error":{"code":"locked","message":"the phone is locked","sent":false}}"#,

@@ -41,11 +41,14 @@ between. Not sure of the names? `{"method":"observe"}` first, then one batch.
 | wait for one of several | `"condition":{"kind":"text_present","any":["Total","not available"]}`; `matched` says which |
 | wait until it is gone | `"condition":{"kind":"text_gone","text":"Loading"}` |
 | bring values back | `{"step":"read","text":"Storage"}`, `{"step":"read","count":5}` for the first rows of a list |
-| carry a value on | `{"step":"read","text":"Total","as":"sum"}`, later `"text":"{sum}"` |
+| carry a value on | `{"step":"read","text":"Total","as":"sum"}`, later `"text":"{sum}"`; the receipt says what was carried on |
 | check | `{"step":"expect","text":"Bluetooth"}`, with a target for one control: `"text":"on"` |
 
 A wait ends early with `settled` when the screen has come to rest without the text; `"full":true` on the
-step waits to the end of `timeout_ms`. Use `"new":true` with `text_present` after an action in the same
+step waits to the end of `timeout_ms`. A `read` with `as` takes one line that is on the screen, by whole
+words: "Total" finds "Total ₹450" and not "Subtotal ₹400". It fails when no line or several different ones
+match, or when the field is empty, and a later step with `{sum}` then fails too. When "Total" and the
+amount are two lines, it takes the line you name. Use `"new":true` with `text_present` after an action in the same
 batch. It ignores text already visible before that action and text in editable fields.
 
 ## For the whole request
