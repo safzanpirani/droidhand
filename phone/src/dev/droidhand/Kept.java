@@ -17,7 +17,6 @@ final class Kept {
 
     void clear() { values.clear(); names.clear(); }
     void name(String name) { if (!name.isEmpty()) names.add(name); }
-    void forget(String name) { values.remove(name); }
 
     void put(String name, String value, String from) throws Refusal {
         if (value.contains(Discreet.CODE) || value.contains(Discreet.CONTENT)) throw new Refusal("left_out", "a part of it is left out, so it cannot be used", "ask with private");
@@ -25,8 +24,15 @@ final class Kept {
         values.put(name, value);
     }
 
-    /** A step with each {name} replaced. A name that nothing was read under is not typed as it stands. */
-    String fill(String step, UnaryOperator<String> quoted) throws Refusal {
+    /**
+     * A step with each {name} replaced. A name that nothing was read under is not typed as it stands.
+     * `as` is the name that the step reads under itself: from now on only its own answer counts, also when it fails.
+     */
+    String fill(String step, String as, UnaryOperator<String> quoted) throws Refusal {
+        try { return fill(step, quoted); } finally { values.remove(as); }
+    }
+
+    private String fill(String step, UnaryOperator<String> quoted) throws Refusal {
         StringBuilder out = new StringBuilder(step.length());
         for (int i = 0; i < step.length(); ) {
             int end = step.charAt(i) == '{' ? step.indexOf('}', i) : -1;

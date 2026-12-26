@@ -635,17 +635,19 @@ public final class OutlineTest {
 
         Kept kept = new Kept();
         kept.name("sum");
-        is("nothing was read, nothing is typed", "not_found", refusal(() -> kept.fill("{\"text\":\"{sum}\"}", v -> v)));
+        kept.name("vendor");
+        is("nothing was read, nothing is typed", "not_found", refusal(() -> kept.fill("{\"text\":\"{sum}\"}", "", v -> v)));
         is("an empty value is no value", "not_found", refusal(() -> kept.put("sum", " ", "the field")));
         is("a code is left out", "left_out", refusal(() -> kept.put("sum", Discreet.CODE, "the field")));
         try {
             kept.name("a");
             kept.put("a", "{sum}", "");
             kept.put("sum", "₹450", "");
-            is("each name is replaced once, others stay", "₹450 {sum} {x} {", kept.fill("{sum} {a} {x} {", v -> v));
+            is("each name is replaced once, others stay", "₹450 {sum} {x} {", kept.fill("{sum} {a} {x} {", "", v -> v));
         } catch (Refusal e) { is("values are carried on", "", e.getMessage()); }
-        kept.forget("sum");
-        is("a step that reads anew forgets the value before", "not_found", refusal(() -> kept.fill("{sum}", v -> v)));
+        // The second step cannot be put together, and the third must not use what the first has read.
+        is("a step that fails before it reads", "not_found", refusal(() -> kept.fill("{\"text\":\"{vendor}\",\"as\":\"sum\"}", "sum", v -> v)));
+        is("leaves no older value under its name", "not_found", refusal(() -> kept.fill("{sum}", "", v -> v)));
     }
 
     private static String meant(Node root, String words) {

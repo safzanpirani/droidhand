@@ -351,7 +351,7 @@ final class Work {
 
     /** The step with {name} replaced by what was read under that name. */
     private JSONObject filled(JSONObject step) throws JSONException, Refusal {
-        String json = step.toString(), full = kept.fill(json, value -> {
+        String json = step.toString(), full = kept.fill(json, step.optString("step").equals("read") ? step.optString("as") : "", value -> {
             String quoted = JSONObject.quote(value);
             return quoted.substring(1, quoted.length() - 1);
         });
@@ -508,8 +508,6 @@ final class Work {
         String words = Outline.clean(step.optString("text")).toLowerCase(Locale.ROOT), name = step.optString("as");
         int count = step.optInt("count", 0);
         note = "";
-        // What an earlier step has read under this name is not the answer of this one.
-        kept.forget(name);
         if (isClipboard(step.optJSONObject("target"))) {
             ClipData clip = screen.context.getSystemService(ClipboardManager.class).getPrimaryClip();
             CharSequence has = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).coerceToText(screen.context);
