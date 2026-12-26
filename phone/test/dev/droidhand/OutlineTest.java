@@ -552,6 +552,21 @@ public final class OutlineTest {
             below.look(Outline.of(list), list, "order");
         }
         is("rows below a title that stays", "A B C D E F G", String.join(" ", below.first(20)).replaceAll("Text \"Order (.)\"", "$1"));
+        // A finger that moved the list by less than a row brings nothing new, and still it goes on.
+        Rows slow = new Rows();
+        String went = "";
+        for (int at : new int[] { 0, 40, 80, 80 }) {
+            Node list = payments(at, false);
+            went += slow.look(Outline.of(list), list, "") + (slow.stood ? " stood " : " ");
+        }
+        is("a list that goes on slowly", "5 1 0 0 stood ", went);
+        // A page that scrolls has a search field and a list of its own.
+        Node whole = node(null, "ScrollView", 1, 0, 0, 1000, 2000), search = node(whole, "LinearLayout", 2, 0, 0, 1000, 100), shelf = node(whole, "RecyclerView", 3, 0, 100, 1000, 300), inside = node(whole, "RecyclerView", 4, 0, 300, 1000, 2000);
+        whole.scrollable = shelf.scrollable = inside.scrollable = search.clickable = true;
+        search.text = "Search settings";
+        for (int i = 0; i < 4; i++) node(shelf, "Button", 10 + i, i * 250, 100, i * 250 + 240, 300).text = "Tile " + i;
+        for (int i = 0; i < 3; i++) node(inside, "TextView", 20 + i, 0, 300 + i * 100, 1000, 400 + i * 100).text = "Row " + i;
+        is("the list with the rows", "true", String.valueOf(Rows.inner(Outline.of(whole), whole) == inside));
         // A title that stays says nothing about the rows below it.
         for (String title : new String[] { "Today", "" }) {
             Rows apart = new Rows();

@@ -561,23 +561,25 @@ final class Work {
     private JSONObject first(Screen.View v, Outline.Line on, int count, String words, String name) throws Exception {
         // Results may still be on their way.
         for (long until = SystemClock.uptimeMillis() + APPEAR_MS; on == null && SystemClock.uptimeMillis() < until; ) {
-            Node there = mainList(v);
+            Node there = Rows.inner(v.lines, mainList(v));
             if (there != null && !Rows.of(v.lines, there, "").isEmpty()) break;
             screen.awaitEvent(screen.lastEvent(), SystemClock.uptimeMillis() + 250);
             v = look();
         }
-        Node list = on == null ? mainList(v) : on.node;
+        Node list = on == null ? Rows.inner(v.lines, mainList(v)) : on.node;
         while (list != null && !list.scrollable) list = list.parent;
         // A short page has rows and no list around them.
         if (list == null) list = v.panes.isEmpty() ? new Node() : v.panes.get(0).top;
         Rows rows = new Rows();
         // Why there are fewer rows than were asked for. A list has ended only when it says so.
         String end = "that is all the list has", more = "the list goes on, and more rows could not be read", why = more;
-        for (int i = 0, idle = 0; i < 30; i++) {
-            idle = rows.look(view.lines, list, words) > 0 ? 0 : idle + 1;
+        // On a slow phone a list follows the finger a little way only, and a turn brings no row that is new.
+        long until = SystemClock.uptimeMillis() + 30_000;
+        for (int idle = 0; ; ) {
+            idle = rows.look(view.lines, list, words) > 0 || !rows.stood ? 0 : idle + 1;
             boolean ended = !list.moreAfter;
             if (ended) why = list.scrollable && !list.moreBefore ? "the list does not tell whether it goes on" : end;
-            if (rows.size() >= count || ended || idle > 2 && words.isEmpty()) break;
+            if (rows.size() >= count || ended || idle > 2 || SystemClock.uptimeMillis() > until) break;
             long source = list.source;
             int window = list.window;
             if (!turn(list, true, .6)) {

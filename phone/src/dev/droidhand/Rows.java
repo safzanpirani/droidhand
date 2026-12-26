@@ -44,6 +44,8 @@ final class Rows {
     private long scrolled;
     /** Two looks had nothing in common, so rows between them may never have been seen. */
     boolean jumped;
+    /** The list has not moved since the look before. */
+    boolean stood;
 
     int size() { return rows.size(); }
 
@@ -61,6 +63,7 @@ final class Rows {
         List<Outline.Line> here = of(lines, list, words);
         if (!first) {
             Integer way = moved(last, lastTop, all, list);
+            stood = way != null && way == 0;
             if (way != null) scrolled -= way;
             else {
                 jumped = true;
@@ -120,6 +123,20 @@ final class Rows {
         for (Outline.Line l : lines) if (!l.name.isEmpty() && out.put(l.label(), l) != null) twice.add(l.label());
         out.keySet().removeAll(twice);
         return out;
+    }
+
+    /** The list that has the rows: a page that scrolls as a whole can have a search field and, below it, a list of its own. */
+    static Node inner(List<Outline.Line> lines, Node page) {
+        Node best = page;
+        int most = page == null ? 0 : of(lines, page, "").size();
+        for (Outline.Line l : lines) {
+            Node n = l.node;
+            if (page == null || !n.scrollable || n.editable || n == page || !n.isInside(page) || n.width() * 10 < page.width() * 9) continue;
+            List<Outline.Line> rows = of(lines, n, "");
+            // What lies side by side is a shelf.
+            if (rows.size() > most && rows.get(0).node.top < rows.get(rows.size() - 1).node.top) { best = n; most = rows.size(); }
+        }
+        return best;
     }
 
     /** The rows of a list: what lies directly in it and has words. */
