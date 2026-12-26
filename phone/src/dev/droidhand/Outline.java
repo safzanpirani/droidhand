@@ -24,8 +24,8 @@ final class Outline {
         final String value;
         final String states;
         int number;
-        /** The words of its row, to tell it from others of its name. */
-        String beside = "";
+        /** What the row says that it stands in, to tell it from others of its name. */
+        String row = "";
 
         Line(Node node, int depth, String role, List<String> parts, String value, String states) {
             this.node = node;
@@ -364,22 +364,13 @@ final class Outline {
     }
 
     /**
-     * Gives every line its number. A control keeps the number while the app keeps the control, the
-     * control keeps its role and name, and the same words stand beside it: lists reuse one box for
-     * another row, and the number must not follow the box to that row.
+     * Gives every line its number. A control keeps the number while the app keeps the control and
+     * the control keeps its role and name and stands in a row that says the same: lists reuse one box
+     * for another row, and the number must not follow the box to that row. Plain text keeps its number, or
+     * a listing of changes would have all of a page again; whoever presses it compares the row.
      */
     static final class Numbers {
-        private static final class Known {
-            final int number;
-            long round;
-            Beside.Reach reach;
-            Beside.Words beside;
-            boolean only, alike;
-            int left, top;
-            Known(int number) { this.number = number; }
-        }
-
-        private final Map<String, Known> known = new HashMap<>();
+        private final Map<List<Object>, long[]> known = new HashMap<>();
         private int last;
         private long round;
 
@@ -387,41 +378,23 @@ final class Outline {
             // Between two pages there is a moment without a window.
             if (lines.isEmpty()) return;
             round++;
-            known.values().removeIf(k -> k.round < round - 1);
-            Beside beside = new Beside(lines);
+            Beside.tell(lines);
             // A list may recycle the same button (for example, Delete) inside a different row.
             Map<Node, Integer> parents = new java.util.IdentityHashMap<>();
-            for (int i = 0; i < lines.size(); i++) {
-                Line l = lines.get(i);
+            for (Line l : lines) {
                 Node n = l.node;
                 Integer parent = null;
                 for (Node p = n.parent; p != null && !p.scrollable && parent == null; p = p.parent) parent = parents.get(p);
-                String key = n.window + "/" + n.source + "/" + parent + "/" + l.label();
-                Known was = known.get(key);
-                l.beside = beside.words(i).all;
+                List<Object> key = List.of(n.window, n.source, parent == null ? 0 : parent, l.label(), n.isActionable() ? l.row : "");
+                long[] entry = known.get(key);
                 // Two lines never share a number, whatever the app says about itself.
-                if (was != null && was.round == round) { parents.put(n, l.number = ++last); continue; }
-                if (was == null || !isSame(l, was, beside, i)) known.put(key, was = new Known(++last));
-                was.round = round;
-                was.reach = beside.reach(i, was.reach);
-                was.beside = beside.words(i, was.reach);
-                was.only = beside.only(i);
-                was.alike = beside.alike(i);
-                was.left = n.left;
-                was.top = n.top;
-                parents.put(n, l.number = was.number);
+                if (entry != null && entry[1] == round) { l.number = ++last; parents.put(n, l.number); continue; }
+                if (entry == null || entry[1] < round - 1) known.put(key, entry = new long[] { ++last, 0 });
+                entry[1] = round;
+                l.number = (int) entry[0];
+                parents.put(n, l.number);
             }
-        }
-
-        /** Whether the box is still the one of the same row. In doubt it is not. */
-        private static boolean isSame(Line l, Known was, Beside beside, int i) {
-            Beside.Words now = beside.words(i, was.reach);
-            if (now == null || !now.names.equals(was.beside.names)) return false;
-            Node n = l.node;
-            boolean stayed = Math.abs(n.left - was.left) * 2 <= n.width() && Math.abs(n.top - was.top) * 2 <= n.height();
-            if (now.figures.equals(was.beside.figures)) return stayed || !was.alike && !beside.alike(i);
-            // An amount or a clock runs on in its place. In another place it can be the amount of another row.
-            return stayed && was.only && beside.only(i) && !weighty(l.name);
+            known.values().removeIf(e -> e[1] < round - 1);
         }
     }
 

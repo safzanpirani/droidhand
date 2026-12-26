@@ -201,15 +201,24 @@ final class Work {
     /** A line of the last listing, to recognise its control again. */
     private static final class Spot {
         final String label;
-        final int x, y;
-        Spot(Outline.Line l, float scale) { label = l.label(); x = (int) ((l.node.left + l.node.right) / 2 / scale); y = (int) ((l.node.top + l.node.bottom) / 2 / scale); }
+        final int x, y, window;
+        final long source;
+        final String row;
+        Spot(Outline.Line l, float scale) {
+            label = l.label();
+            x = (int) ((l.node.left + l.node.right) / 2 / scale);
+            y = (int) ((l.node.top + l.node.bottom) / 2 / scale);
+            window = l.node.window;
+            source = l.node.source;
+            row = l.row;
+        }
         boolean is(Outline.Line l, float scale) {
             Spot o = new Spot(l, scale);
-            return o.label.equals(label) && Math.abs(o.x - x) <= 4 && Math.abs(o.y - y) <= 4;
+            return o.label.equals(label) && (o.source == source && o.window == window || Math.abs(o.x - x) <= 4 && Math.abs(o.y - y) <= 4);
         }
     }
 
-    private final java.util.LinkedHashMap<Integer, Spot> places = new java.util.LinkedHashMap<>() {
+    private final java.util.LinkedHashMap<Integer, Spot> places = new java.util.LinkedHashMap<>(64, .75f, true) {
         @Override protected boolean removeEldestEntry(java.util.Map.Entry<Integer, Spot> eldest) { return size() > 3000; }
     };
     /** The lines of the last listing by their numbers, and the app it was of. */
@@ -791,8 +800,8 @@ final class Work {
                 look();
                 if (line.node.web) screen.ticks(view);
                 boolean same = false;
-                // Its box may show another row by now, which says nothing about this one.
-                for (Outline.Line l : view.lines) if (l.number == line.number) same = was.equals(state(l));
+                // A box without a name may show another row by now, which says nothing about this one.
+                for (Outline.Line l : view.lines) if (l.number == line.number || !l.name.isEmpty() && l.label().equals(line.label()) && l.node.source == line.node.source && l.node.window == line.node.window) same = was.equals(state(l));
                 if (!same) return;
                 if (SystemClock.uptimeMillis() > until) throw new Refusal("not_taken", "it was pressed and still is " + was, "press it again if it has to change", true);
             }
@@ -942,14 +951,13 @@ final class Work {
             if (!token.substring(0, Math.max(0, colon)).equals(epoch)) throw new Refusal("stale_token", "that number is from before droidhand restarted", "look again");
             int number = Integer.parseInt(token.substring(colon + 1));
             look();
-            if (shown.contains(number)) for (Outline.Line l : view.lines) if (l.number == number) return l;
             Spot was = places.get(number);
+            if (shown.contains(number)) for (Outline.Line l : view.lines) if (l.number == number && l.row.equals(was.row)) return l;
             Outline.Line now = null;
             int same = 0;
             if (was != null) for (Outline.Line l : view.lines) if (was.is(l, scale(view))) { now = l; same++; }
-            String stands = now == null || now.beside.isEmpty() ? "" : ", beside " + Outline.quote(now.beside);
-            throw new Refusal("stale_token", "control " + number + " is not on the screen now", same == 1 && shown.contains(now.number) ? "the same words stand at the same place as " + epoch + ":" + now.number + stands + "; look whether it is the one you mean"
-                : same == 1 ? "at its place is " + now.label() + " now" + stands + "; look again for its number" : "look again; it may have scrolled away, or its name or its row has changed");
+            throw new Refusal("stale_token", "control " + number + " is not on the screen now", same != 1 ? "look again; it may have scrolled away, or its name or its row has changed"
+                : (shown.contains(now.number) ? epoch + ":" + now.number + " is " : "there is ") + now.label() + " now" + (now.row.isEmpty() ? "" : ", in a row that says " + Outline.quote(now.row)) + "; look whether it is the one you mean");
         }
         String name = target.optString("name");
         passed.clear();
@@ -1114,7 +1122,7 @@ final class Work {
             checkInput();
             input.key(KeyEvent.KEYCODE_BACK, 0);
             rest(at, screen.top());
-            for (Outline.Line l : look().lines) if (l.number == line.number && !view.keyboard) { press(l, target, times, hold); return; }
+            for (Outline.Line l : look().lines) if (isSame(l, line) && !view.keyboard) { press(l, target, times, hold); return; }
         }
         // A row at the edge of its list, below a bar: the list can bring it out from there.
         if (!cleared) for (Node list = n.parent; list != null; list = list.parent) {
@@ -1141,20 +1149,19 @@ final class Work {
             List<Outline.Line> rows = holding(target.optString("within"));
             if (rows.size() != 1) return null;
             List<Outline.Line> matches = Outline.inRow(view.lines, rows.get(0).node.row(view.height / 2), target.optString("name"));
-            if (matches.size() != 1) return null;
-            Outline.Line now = matches.get(0);
-            // The row was found by its words once more, so it may say more than before, such as how much time is left.
-            return now.number == line.number || now.node.source == line.node.source && now.node.window == line.node.window ? now : null;
+            return matches.size() == 1 && isSame(matches.get(0), line) ? matches.get(0) : null;
         }
-        for (Outline.Line l : view.lines) if (l.number == line.number) return l;
+        for (Outline.Line l : view.lines) if (isSame(l, line)) return l;
+        // What deletes or pays has to be in the same row still.
+        if (Outline.weighty(line.name)) return null;
         String called = target == null || !target.optString("by").equals("locator") ? "" : target.optString("name");
         if (!called.isEmpty()) for (Outline.Line l : view.lines) {
-            // What deletes or pays has to stand in the same row as well.
-            if (Outline.weighty(l.name) && l.label().equals(line.label()) && !l.beside.equals(line.beside)) continue;
             if (l.node.source == line.node.source && l.node.window == line.node.window && (!Outline.named(List.of(l), called).isEmpty() || Outline.nearly(List.of(l), called) != null)) return l;
         }
         return null;
     }
+
+    private static boolean isSame(Outline.Line now, Outline.Line then) { return now.number == then.number && now.row.equals(then.row); }
 
     /** The list was moved already to bring out what is to be pressed. */
     private boolean cleared;

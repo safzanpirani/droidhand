@@ -116,7 +116,7 @@ final class Node {
         return n;
     }
 
-    boolean isOneOfMany() {
+    private boolean isOneOfMany() {
         if (children.isEmpty()) return false;
         for (Node o : parent.children) if (o != this && o.className.equals(className) && Math.abs(o.width() - width()) <= 2 && o.bands(o.top, Math.max(1, o.height())) != 0) return true;
         return false;
