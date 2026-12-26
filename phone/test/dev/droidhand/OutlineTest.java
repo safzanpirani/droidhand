@@ -87,6 +87,7 @@ public final class OutlineTest {
         guards();
         discreet();
         numbers();
+        neighbours();
         names();
         touch();
         pages();
@@ -141,6 +142,7 @@ public final class OutlineTest {
         b.description = "Another serving";
         List<Outline.Line> rows = Outline.of(list);
         is("a better name outside the chosen row cannot win", "true", String.valueOf(Outline.inRow(rows, second, "Add").get(0).node == b));
+        is("a row is not found by a part of a word", "false true true", Outline.hasWords("milkshake, ₹90", "milk") + " " + Outline.hasWords("soy milk, ₹60", "milk") + " " + Outline.hasWords("the long na…", "long na"));
         is("the button moved to another row", "0", String.valueOf(Outline.inRow(rows, new Node(), "Add").size()));
 
         Node old = add(null, "TextView");
@@ -228,6 +230,168 @@ public final class OutlineTest {
         before = number(numbers, list, 2);
         numbers.assign(List.of());
         is("a moment without a window changes no number", String.valueOf(before), String.valueOf(number(numbers, list, 2)));
+    }
+
+    /** A press by number must hit the row that the listing showed, also when the box shows another row by now. */
+    private static void neighbours() {
+        // Rows that are boxes, which nothing but the button in them can be pressed in.
+        Outline.Numbers numbers = new Outline.Numbers();
+        Node list = shop(new String[] { "Milk", "₹27" }, new String[] { "Bread", "₹40" }, new String[] { "Eggs", "₹60" });
+        List<Integer> seen = buttons(numbers, list, "Remove");
+        is("three buttons of one name have three numbers", "3", String.valueOf(new java.util.HashSet<>(seen).size()));
+        is("they keep their numbers while nothing changes", seen.toString(), buttons(numbers, list, "Remove").toString());
+        List<Integer> now = buttons(numbers, shop(new String[] { "Bread", "₹40" }, new String[] { "Eggs", "₹60" }), "Remove");
+        is("a button whose box shows the next row gets another number", "[]", common(seen, now).toString());
+
+        // An app that keeps the boxes of its rows.
+        numbers = new Outline.Numbers();
+        seen = buttons(numbers, list, "Remove");
+        list.children.remove(0);
+        for (Node row : list.children) move(row, -100);
+        is("the rows that stay keep their numbers", seen.subList(1, 3).toString(), buttons(numbers, list, "Remove").toString());
+        list.children.remove(0);
+        move(list.children.get(0), -100);
+        is("also the last one", seen.subList(2, 3).toString(), buttons(numbers, list, "Remove").toString());
+        list.children.get(0).children.get(0).text = "Milk";
+        is("and the only one has another number when it stands for something else", "[]", common(seen, buttons(numbers, list, "Remove")).toString());
+
+        // The words and the buttons of all rows side by side, as Compose tells them.
+        for (boolean scrolls : new boolean[] { true, false }) {
+            numbers = new Outline.Numbers();
+            seen = buttons(numbers, flat(scrolls, 0, "Milk", "Bread", "Eggs"), "Remove");
+            is("rows without boxes: used again for the next row", "[]", common(seen, buttons(numbers, flat(scrolls, 0, "Bread", "Eggs"), "Remove")).toString());
+            numbers = new Outline.Numbers();
+            seen = buttons(numbers, flat(scrolls, 0, "Milk", "Bread", "Eggs"), "Remove");
+            is("rows without boxes: the first is gone, the others stay", seen.subList(1, 3).toString(), buttons(numbers, flat(scrolls, 1, "Bread", "Eggs"), "Remove").toString());
+            is("rows without boxes: the last of them stays", seen.subList(2, 3).toString(), buttons(numbers, flat(scrolls, 2, "Eggs"), "Remove").toString());
+            is("rows without boxes: and is used again", "[]", common(seen, buttons(numbers, flat(scrolls, 2, "Milk"), "Remove")).toString());
+        }
+
+        // A box before its words, and rows that differ in an amount only.
+        numbers = new Outline.Numbers();
+        seen = buttons(numbers, ticks("Milk", "Bread"), "");
+        is("a box to tick belongs to the words after it", "[]", common(seen, buttons(numbers, ticks("Bread", "Eggs"), "")).toString());
+        numbers = new Outline.Numbers();
+        seen = buttons(numbers, shop("Repeat", new String[] { "Swiggy", "₹240" }, new String[] { "Swiggy", "₹75" }), "Repeat");
+        is("two payments to one shop are two rows", "[]", common(seen, buttons(numbers, shop("Repeat", new String[] { "Swiggy", "₹75" }, new String[] { "Swiggy", "₹90" }), "Repeat")).toString());
+
+        // An amount that counts on does not make another row of it.
+        numbers = new Outline.Numbers();
+        list = shop("Pause", new String[] { "Tea", "04:31" }, new String[] { "Eggs", "10:00" });
+        seen = buttons(numbers, list, "Pause");
+        list.children.get(0).children.get(1).text = "04:30";
+        is("a clock runs on in its row", seen.toString(), buttons(numbers, list, "Pause").toString());
+        list.children.get(0).children.get(1).text = "10:00";
+        move(list.children.get(0), 300);
+        is("at another place it is the clock of another row", seen.subList(1, 2).toString(), common(seen, buttons(numbers, list, "Pause")).toString());
+
+        // A row with more words than fit in its line, and pictures without words.
+        numbers = new Outline.Numbers();
+        Node orders = node(null, "RecyclerView", 1, 0, 0, 1000, 2000);
+        orders.scrollable = true;
+        Node order = node(orders, "LinearLayout", 2, 0, 100, 1000, 300);
+        order.clickable = true;
+        for (int i = 0; i < 9; i++) node(order, "TextView", 3 + i, 0, 100 + i * 20, 500, 120 + i * 20).text = "Word " + (char) ('a' + i);
+        int first = number(numbers, orders, 1);
+        order.children.get(0).text = "Another order";
+        is("a row that is told by the words in it", "true", String.valueOf(number(numbers, orders, 1) != first));
+        numbers = new Outline.Numbers();
+        Node photos = node(null, "RecyclerView", 1, 0, 0, 1000, 2000);
+        photos.scrollable = true;
+        for (int i = 0; i < 3; i++) node(photos, "ImageView", 2 + i, 0, i * 300, 1000, i * 300 + 300).clickable = true;
+        seen = buttons(numbers, photos, "");
+        is("pictures without words keep their numbers where they are", seen.toString(), buttons(numbers, photos, "").toString());
+        photos.children.get(0).top = 900;
+        photos.children.get(0).bottom = 1200;
+        is("a picture that turns up elsewhere can be another one", seen.subList(1, 3).toString(), common(seen, buttons(numbers, photos, "")).toString());
+
+        // A page is not a row: what it says may change without moving its button.
+        numbers = new Outline.Numbers();
+        Node page = node(null, "LinearLayout", 1, 0, 0, 1000, 2000), said = node(page, "TextView", 2, 0, 0, 1000, 100), go = node(page, "Button", 3, 0, 200, 1000, 300);
+        said.text = "Resend in 28 s";
+        go.clickable = true;
+        go.text = "Submit";
+        seen = buttons(numbers, page, "Submit");
+        said.text = "That code is wrong";
+        is("a button of a page keeps its number", seen.toString(), buttons(numbers, page, "Submit").toString());
+        Node bar = node(page, "FrameLayout", 4, 0, 1800, 1000, 1900), sum = node(bar, "TextView", 5, 0, 1800, 500, 1900), pay = node(bar, "Button", 6, 500, 1800, 1000, 1900);
+        sum.text = "₹450";
+        pay.text = "Pay";
+        pay.clickable = true;
+        seen = buttons(numbers, page, "Pay");
+        sum.text = "₹900";
+        is("what pays does not keep it beside another amount", "[]", common(seen, buttons(numbers, page, "Pay")).toString());
+    }
+
+    private static Node node(Node parent, String className, long source, int left, int top, int right, int bottom) {
+        Node n = box(left, top, right, bottom);
+        n.className = className;
+        n.source = source;
+        n.parent = parent;
+        if (parent != null) parent.children.add(n);
+        return n;
+    }
+
+    private static Node shop(String[]... rows) { return shop("Remove", rows); }
+
+    /** Rows in boxes that are numbered by their place, 100 high, with their words on the left and a button on the right. */
+    private static Node shop(String button, String[]... rows) {
+        Node list = node(null, "RecyclerView", 1, 0, 0, 1000, 2000);
+        list.scrollable = true;
+        for (int i = 0; i < rows.length; i++) {
+            Node row = node(list, "LinearLayout", 10 + i * 10, 0, i * 100, 1000, i * 100 + 100);
+            for (int w = 0; w < rows[i].length; w++) node(row, "TextView", 11 + i * 10 + w, 0, i * 100 + w * 30, 600, i * 100 + w * 30 + 30).text = rows[i][w];
+            Node b = node(row, "Button", 19 + i * 10, 800, i * 100 + 10, 1000, i * 100 + 90);
+            b.clickable = true;
+            b.text = button;
+        }
+        return list;
+    }
+
+    /** The same without boxes, below a title. `from` is the number of the first control. */
+    private static Node flat(boolean scrolls, int from, String... names) {
+        Node list = node(null, "View", 1, 0, 0, 1000, 2000);
+        list.scrollable = scrolls;
+        node(list, "TextView", 2, 0, 0, 1000, 80).text = names.length + " things in the cart";
+        for (int i = 0; i < names.length; i++) {
+            node(list, "TextView", 10 + (from + i) * 10, 0, 100 + i * 100, 600, 180 + i * 100).text = names[i];
+            Node b = node(list, "Button", 11 + (from + i) * 10, 800, 100 + i * 100, 1000, 180 + i * 100);
+            b.clickable = true;
+            b.text = "Remove";
+        }
+        return list;
+    }
+
+    private static Node ticks(String... names) {
+        Node page = node(null, "View", 1, 0, 0, 1000, 2000);
+        node(page, "TextView", 2, 0, 0, 1000, 80).text = "To buy";
+        for (int i = 0; i < names.length; i++) {
+            Node b = node(page, "CheckBox", 10 + i * 10, 0, 100 + i * 100, 100, 180 + i * 100);
+            b.clickable = b.checkable = true;
+            node(page, "TextView", 11 + i * 10, 200, 100 + i * 100, 1000, 180 + i * 100).text = names[i];
+        }
+        return page;
+    }
+
+    private static void move(Node n, int by) {
+        n.top += by;
+        n.bottom += by;
+        for (Node c : n.children) move(c, by);
+    }
+
+    /** The numbers of what can be pressed and is called so. */
+    private static List<Integer> buttons(Outline.Numbers numbers, Node root, String name) {
+        List<Outline.Line> lines = Outline.of(root);
+        numbers.assign(lines);
+        List<Integer> out = new ArrayList<>();
+        for (Outline.Line l : lines) if (l.node.isActionable() && l.name.equals(name)) out.add(l.number);
+        return out;
+    }
+
+    private static List<Integer> common(List<Integer> a, List<Integer> b) {
+        List<Integer> out = new ArrayList<>(a);
+        out.retainAll(b);
+        return out;
     }
 
     private static void discreet() {

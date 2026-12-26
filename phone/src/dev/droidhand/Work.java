@@ -367,12 +367,12 @@ final class Work {
             boolean so = false;
             if (step.has("target")) {
                 Outline.Line l = find(step.getJSONObject("target"));
-                shows = line(l);
+                shows = l.says();
                 boolean state = want.matches("on|off|selected|disabled|open|closed");
                 so = state ? (", " + l.states.replaceFirst("^looks ", "") + ",").contains(", " + want + ",") : shows.toLowerCase(Locale.ROOT).contains(want);
             } else {
                 so = contains(v, text);
-                for (Outline.Line l : v.lines) if (so && line(l).toLowerCase(Locale.ROOT).contains(want)) { shows = line(l); break; }
+                for (Outline.Line l : v.lines) if (so && l.says().toLowerCase(Locale.ROOT).contains(want)) { shows = l.says(); break; }
                 Node list = mainList(v);
                 more = list != null && (list.moreAfter || list.moreBefore);
             }
@@ -530,7 +530,7 @@ final class Work {
                     // A row that is cut at the edge lacks some of its words. At the upper edge it was whole
                     // before; at the lower one it comes again, and the longer line counts.
                     if (i > 0 && list.moreBefore && l.node.top <= list.top) continue;
-                    String line = line(l), old = rows.get(l.parts.get(0));
+                    String line = l.says(), old = rows.get(l.parts.get(0));
                     if (old == null || old.length() < line.length()) rows.put(l.parts.get(0), line);
                     had |= old == null;
                 }
@@ -556,11 +556,11 @@ final class Work {
                     else if (depth < 0) continue;
                     else if (l.depth <= depth) break;
                 }
-                if (!words.isEmpty() && !line(l).toLowerCase(Locale.ROOT).contains(words)) continue;
+                if (!words.isEmpty() && !l.says().toLowerCase(Locale.ROOT).contains(words)) continue;
                 for (int i = Math.max(0, depth); i < l.depth; i++) out.append("  ");
                 // A line is cut where it gets long; one that was asked for is given whole.
                 String whole = l == on ? Outline.clean(l.node.text) : "";
-                out.append(whole.length() > 200 ? l.role + " " + Outline.quote(whole) : line(l)).append('\n');
+                out.append(whole.length() > 200 ? l.role + " " + Outline.quote(whole) : l.says()).append('\n');
             }
             if (out.length() == 0 && !words.isEmpty()) for (Screen.Pane p : screen.read(true).panes) for (Node n : p.nodes) {
                 String has = Outline.clean(n.text.isEmpty() ? n.description : n.text);
@@ -574,7 +574,7 @@ final class Work {
         if (!name.isEmpty()) {
             // Under a name goes the value alone: what a field holds, else the words themselves.
             Outline.Line one = on;
-            if (one == null && count == 0) for (Outline.Line l : v.lines) if (line(l).toLowerCase(Locale.ROOT).contains(words)) { one = l; break; }
+            if (one == null && count == 0) for (Outline.Line l : v.lines) if (l.says().toLowerCase(Locale.ROOT).contains(words)) { one = l; break; }
             String value = one == null ? said : one.node.editable ? one.node.text : !one.value.isEmpty() ? one.value : one.node.text.isEmpty() ? one.name : one.node.text;
             if (value.contains(Discreet.CODE) || value.contains(Discreet.CONTENT)) throw new Refusal("left_out", "a part of it is left out, so it cannot be used", "ask with private");
             if (kept.size() > 50) kept.clear();
@@ -583,10 +583,6 @@ final class Work {
             return new JSONObject().put("read", said).put("value", value).put("detail", note);
         }
         return new JSONObject().put("read", said).put("detail", note);
-    }
-
-    private static String line(Outline.Line l) {
-        return l.label() + (l.value.isEmpty() ? "" : " = " + Outline.quote(l.value)) + (l.states.isEmpty() ? "" : " (" + l.states + ")");
     }
 
     /** The rows of a list: what lies directly in it and has words. */
@@ -598,7 +594,7 @@ final class Work {
             if (depth < 0 && !list.scrollable && l.node.isInside(list)) depth = l.depth - 1;
             if (depth < 0) continue;
             if (l.depth <= depth) break;
-            if (l.name.isEmpty() || !words.isEmpty() && !line(l).toLowerCase(Locale.ROOT).contains(words)) continue;
+            if (l.name.isEmpty() || !words.isEmpty() && !l.says().toLowerCase(Locale.ROOT).contains(words)) continue;
             top = Math.min(top, l.depth);
             all.add(l);
         }
@@ -803,7 +799,8 @@ final class Work {
                 look();
                 if (line.node.web) screen.ticks(view);
                 boolean same = false;
-                for (Outline.Line l : view.lines) if (l.node.source == line.node.source && l.node.window == line.node.window) same = was.equals(state(l));
+                // Its box may show another row by now, which says nothing about this one.
+                for (Outline.Line l : view.lines) if (l.number == line.number) same = was.equals(state(l));
                 if (!same) return;
                 if (SystemClock.uptimeMillis() > until) throw new Refusal("not_taken", "it was pressed and still is " + was, "press it again if it has to change", true);
             }
@@ -958,8 +955,9 @@ final class Work {
             Outline.Line now = null;
             int same = 0;
             if (was != null) for (Outline.Line l : view.lines) if (was.is(l, scale(view))) { now = l; same++; }
-            throw new Refusal("stale_token", "control " + number + " is not on the screen now", same == 1 && shown.contains(now.number) ? "the same words stand at the same place as " + epoch + ":" + now.number + "; look whether it is the one you mean"
-                : same == 1 ? "something with the same words stands at the same place; look again for its number" : "look again; it may have scrolled away or changed its name");
+            String stands = now == null || now.beside.isEmpty() ? "" : ", beside " + Outline.quote(now.beside);
+            throw new Refusal("stale_token", "control " + number + " is not on the screen now", same == 1 && shown.contains(now.number) ? "the same words stand at the same place as " + epoch + ":" + now.number + stands + "; look whether it is the one you mean"
+                : same == 1 ? "at its place is " + now.label() + " now" + stands + "; look again for its number" : "look again; it may have scrolled away, or its name or its row has changed");
         }
         String name = target.optString("name");
         passed.clear();
@@ -970,10 +968,12 @@ final class Work {
         long until = SystemClock.uptimeMillis() + APPEAR_MS;
         if (found.isEmpty()) {
             Outline.Line line = Outline.nearly(view.lines, name);
+            java.util.Set<Node> meant = new java.util.HashSet<>();
             if (line == null) for (Outline.Line l : view.lines) {
                 // A label that runs on into what its field holds.
-                if (l.role.equals("Text") && !Outline.weighty(l.name) && l.name.toLowerCase(Locale.ROOT).startsWith(Outline.clean(name).toLowerCase(Locale.ROOT)) && labelled(l) != l) { line = l; break; }
+                if (l.role.equals("Text") && !Outline.weighty(l.name) && l.name.toLowerCase(Locale.ROOT).startsWith(Outline.clean(name).toLowerCase(Locale.ROOT)) && labelled(l) != l) { if (meant.add(labelled(l).node) && line == null) line = l; }
             }
+            if (meant.size() > 1) throw new Refusal("ambiguous_target", "several labels begin with " + Outline.quote(name), "use the whole name of one");
             if (line == null && name.matches("(?i)(go )?back|navigate up")) {
                 for (String up : new String[] { "Navigate up", "Back", "Up", "Close" }) if (Outline.named(view.lines, up).size() == 1) return Outline.named(view.lines, up).get(0);
                 return BACK;
@@ -1061,7 +1061,7 @@ final class Work {
                 now = find(target);
                 if (now == BACK || now != null && now.node.window != line.node.window) now = null;
             }
-            if (now == null) throw new Refusal("stale_token", line.label() + " has just gone from the screen", "look again");
+            if (now == null) throw new Refusal("stale_token", line.label() + " has just gone from the screen, or its row has changed", "look again");
             line = now;
             // On a page where a clock runs or a video plays something is always reported. There it counts that the control stays where it is.
             String at = now.node.left + "," + now.node.top + "," + now.node.right + "," + now.node.bottom;
@@ -1149,11 +1149,16 @@ final class Work {
             List<Outline.Line> rows = holding(target.optString("within"));
             if (rows.size() != 1) return null;
             List<Outline.Line> matches = Outline.inRow(view.lines, rows.get(0).node.row(view.height / 2), target.optString("name"));
-            return matches.size() == 1 && matches.get(0).number == line.number ? matches.get(0) : null;
+            if (matches.size() != 1) return null;
+            Outline.Line now = matches.get(0);
+            // The row was found by its words once more, so it may say more than before, such as how much time is left.
+            return now.number == line.number || now.node.source == line.node.source && now.node.window == line.node.window ? now : null;
         }
         for (Outline.Line l : view.lines) if (l.number == line.number) return l;
         String called = target == null || !target.optString("by").equals("locator") ? "" : target.optString("name");
         if (!called.isEmpty()) for (Outline.Line l : view.lines) {
+            // What deletes or pays has to stand in the same row as well.
+            if (Outline.weighty(l.name) && l.label().equals(line.label()) && !l.beside.equals(line.beside)) continue;
             if (l.node.source == line.node.source && l.node.window == line.node.window && (!Outline.named(List.of(l), called).isEmpty() || Outline.nearly(List.of(l), called) != null)) return l;
         }
         return null;
@@ -1251,12 +1256,12 @@ final class Work {
         return null;
     }
 
-    /** The lines that have these words: the ones called so, else those that contain them. Of a row and what is in it only the row. */
+    /** The lines that have these words: the ones called so, else those that contain them; a "Milkshake" does not say "Milk". Of a row and what is in it only the row. */
     private List<Outline.Line> holding(String words) {
         List<Outline.Line> all = Outline.named(view.lines, words), out = new ArrayList<>();
         all.removeIf(l -> l.node.isBehind());
         String want = Outline.clean(words).toLowerCase(Locale.ROOT);
-        if (all.isEmpty()) for (Outline.Line l : view.lines) if (!l.node.editable && !l.node.scrollable && l.name.toLowerCase(Locale.ROOT).contains(want) && !l.node.isBehind()) all.add(l);
+        if (all.isEmpty()) for (Outline.Line l : view.lines) if (!l.node.editable && !l.node.scrollable && Outline.hasWords(l.name.toLowerCase(Locale.ROOT), want) && !l.node.isBehind()) all.add(l);
         for (Outline.Line l : all) {
             boolean inner = false;
             for (Outline.Line o : all) inner |= o != l && l.node.isInside(o.node);
@@ -1699,12 +1704,13 @@ final class Work {
             rest(at, page);
             rested = true;
             for (long until = SystemClock.uptimeMillis() + 1500; ; ) {
-                boolean there = false;
+                boolean there = false, same = false;
                 look();
                 if (n.lookedAt) screen.ticks(view);
-                for (Outline.Line l : view.lines) if (l.node.source == n.source && l.node.window == n.window) { there = true; if (isOn(l) == on) return ""; }
+                for (Outline.Line l : view.lines) if (l.node.source == n.source && l.node.window == n.window) { there = true; same = l.number == line.number; if (isOn(l) == on) return ""; }
                 // It opened something, for example a question whether to go on.
                 if (!there) return "pressed; the screen changed, so check it";
+                if (SystemClock.uptimeMillis() > until && !same) return "pressed; the row says something else now, so check it";
                 if (SystemClock.uptimeMillis() > until) throw new Refusal("unknown_outcome", line.label() + " was pressed and still is " + (is ? "on" : "off"), "look before you press it again", true);
                 SystemClock.sleep(60);
             }

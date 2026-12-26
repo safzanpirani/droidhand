@@ -70,7 +70,7 @@ it was not asked for. Look at it first. Repeat only what has `"sent":false`.
 |---|---|
 | `not_found` | the hint has names that come near; look at the listing |
 | `ambiguous_target` | use `within`, or a number |
-| `stale_token` | the numbers are from an older listing; the hint names the new one when it is clear |
+| `stale_token` | that control is gone, or its row says something else now; the hint tells what stands there. Look again before you press |
 | `covered` | something lies over it, the message says what; close it or scroll |
 | `not_taken` | the effect is uncertain; check the result before repeating anything |
 | `settled`, `timeout` | the text did not come; read what is there instead |

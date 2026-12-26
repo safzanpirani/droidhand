@@ -121,6 +121,7 @@ Use `droidhand call --text --op -` to work with the Android phone. It reads one 
   Other actions: {"action":"set_value","value":"…"}, {"action":"type_text","text":"…"}, {"action":"hotkey","keys":["back"]}.
   Every step scrolls to its control by itself. To look further: {"step":"act","kind":{"action":"scroll","direction":"down"}}.
   A button in one row of a list: "target":{"by":"locator","within":"Churros","name":"ADD"}.
+  A number is good for the row it was listed with. When a list has moved on, the step fails with `stale_token`: look again.
   Bring something into the answer: {"step":"read","text":"Storage"}. Check something: {"step":"expect","text":"Sent"}.
   Wait for one of several outcomes: {"step":"wait","condition":{"kind":"text_present","any":["Sent","Try again"]}}.
 - Rule out what must not be pressed: "never":["Pay","Place order"] beside "steps".

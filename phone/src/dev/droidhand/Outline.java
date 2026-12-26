@@ -24,6 +24,8 @@ final class Outline {
         final String value;
         final String states;
         int number;
+        /** The words of its row, to tell it from others of its name. */
+        String beside = "";
 
         Line(Node node, int depth, String role, List<String> parts, String value, String states) {
             this.node = node;
@@ -37,6 +39,9 @@ final class Outline {
 
         /** What the control is called in messages. */
         String label() { return role + (name.isEmpty() ? node.id.isEmpty() ? "" : " #" + node.id : " " + quote(name)); }
+
+        /** The whole line, without its number and place. */
+        String says() { return label() + (value.isEmpty() ? "" : " = " + quote(value)) + (states.isEmpty() ? "" : " (" + states + ")"); }
     }
 
     private static final int MAX_NAME = 240;
@@ -359,12 +364,22 @@ final class Outline {
     }
 
     /**
-     * Gives every line its number. A control keeps the number while the app keeps the control and
-     * the control keeps its role and name: lists reuse one box for another row, and the number
-     * must not follow the box to that row.
+     * Gives every line its number. A control keeps the number while the app keeps the control, the
+     * control keeps its role and name, and the same words stand beside it: lists reuse one box for
+     * another row, and the number must not follow the box to that row.
      */
     static final class Numbers {
-        private final Map<String, long[]> known = new HashMap<>();
+        private static final class Known {
+            final int number;
+            long round;
+            Beside.Reach reach;
+            Beside.Words beside;
+            boolean only, alike;
+            int left, top;
+            Known(int number) { this.number = number; }
+        }
+
+        private final Map<String, Known> known = new HashMap<>();
         private int last;
         private long round;
 
@@ -372,23 +387,41 @@ final class Outline {
             // Between two pages there is a moment without a window.
             if (lines.isEmpty()) return;
             round++;
+            known.values().removeIf(k -> k.round < round - 1);
+            Beside beside = new Beside(lines);
             // A list may recycle the same button (for example, Delete) inside a different row.
             Map<Node, Integer> parents = new java.util.IdentityHashMap<>();
-            for (Line l : lines) {
+            for (int i = 0; i < lines.size(); i++) {
+                Line l = lines.get(i);
                 Node n = l.node;
                 Integer parent = null;
                 for (Node p = n.parent; p != null && !p.scrollable && parent == null; p = p.parent) parent = parents.get(p);
                 String key = n.window + "/" + n.source + "/" + parent + "/" + l.label();
-                long[] entry = known.get(key);
+                Known was = known.get(key);
+                l.beside = beside.words(i).all;
                 // Two lines never share a number, whatever the app says about itself.
-                if (entry != null && entry[1] == round) { l.number = ++last; parents.put(n, l.number); continue; }
-                if (entry == null || entry[1] < round - 1) known.put(key, entry = new long[] { ++last, 0 });
-                entry[1] = round;
-                l.number = (int) entry[0];
-                parents.put(n, l.number);
+                if (was != null && was.round == round) { parents.put(n, l.number = ++last); continue; }
+                if (was == null || !isSame(l, was, beside, i)) known.put(key, was = new Known(++last));
+                was.round = round;
+                was.reach = beside.reach(i, was.reach);
+                was.beside = beside.words(i, was.reach);
+                was.only = beside.only(i);
+                was.alike = beside.alike(i);
+                was.left = n.left;
+                was.top = n.top;
+                parents.put(n, l.number = was.number);
             }
-            if (known.size() > 6000) known.values().removeIf(e -> e[1] < round - 20);
-            if (known.size() > 12000) known.values().removeIf(e -> e[1] < round);
+        }
+
+        /** Whether the box is still the one of the same row. In doubt it is not. */
+        private static boolean isSame(Line l, Known was, Beside beside, int i) {
+            Beside.Words now = beside.words(i, was.reach);
+            if (now == null || !now.names.equals(was.beside.names)) return false;
+            Node n = l.node;
+            boolean stayed = Math.abs(n.left - was.left) * 2 <= n.width() && Math.abs(n.top - was.top) * 2 <= n.height();
+            if (now.figures.equals(was.beside.figures)) return stayed || !was.alike && !beside.alike(i);
+            // An amount or a clock runs on in its place. In another place it can be the amount of another row.
+            return stayed && was.only && beside.only(i) && !weighty(l.name);
         }
     }
 
@@ -411,6 +444,20 @@ final class Outline {
             if (!n.isBehind()) return true;
         }
         return false;
+    }
+
+    /** Whether `want` stands in a text as words of their own. */
+    static boolean hasWords(String text, String want) {
+        for (int at = text.indexOf(want); at >= 0; at = text.indexOf(want, at + 1)) if (ends(text, at) && ends(text, at + want.length())) return true;
+        return false;
+    }
+
+    /** Whether a word can begin or end at this place. */
+    static boolean ends(String text, int at) { return at <= 0 || at >= text.length() || !inWord(text.codePointBefore(at)) || !inWord(text.codePointAt(at)); }
+
+    /** Some languages write their words without spaces between them. */
+    private static boolean inWord(int c) {
+        return Character.isLetterOrDigit(c) && !Character.UnicodeScript.of(c).name().matches("HAN|HIRAGANA|KATAKANA|THAI|LAO|KHMER|MYANMAR");
     }
 
     /** Signs on keys, and what apps call those keys for people who cannot see them. */
