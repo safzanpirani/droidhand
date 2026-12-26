@@ -299,7 +299,7 @@ final class Screen {
         // The window that has the keyboard's attention comes first; bubbles and banners follow it.
         if (front != null && v.panes.remove(front)) v.panes.add(0, front);
         for (Pane p : v.panes) v.lines.addAll(p.lines);
-        numbers.assign(v.lines);
+        numbers.assign(v.lines, SystemClock.elapsedRealtime());
         return v;
     }
 
@@ -314,7 +314,7 @@ final class Screen {
         if (!any) return;
         v.lines.clear();
         for (Pane p : v.panes) v.lines.addAll(p.lines);
-        numbers.assign(v.lines);
+        numbers.assign(v.lines, SystemClock.elapsedRealtime());
     }
 
     private Node node(AccessibilityNodeInfo i, Node parent, Pane pane, int depth) {

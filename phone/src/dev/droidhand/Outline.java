@@ -26,6 +26,8 @@ final class Outline {
         int number;
         /** What the row says that it stands in, to tell it from others of its name. */
         String row = "";
+        /** What the timers in the row show, in seconds, when the row leaves them out. */
+        List<Integer> clocks = List.of();
 
         Line(Node node, int depth, String role, List<String> parts, String value, String states) {
             this.node = node;
@@ -364,20 +366,28 @@ final class Outline {
     }
 
     /**
-     * Gives every line its number. A control keeps the number while the app keeps the control and
-     * the control keeps its role and name and stands in a row that says the same: lists reuse one box
-     * for another row, and the number must not follow the box to that row. Plain text keeps its number, or
-     * a listing of changes would have all of a page again; whoever presses it compares the row.
+     * Gives every line its number. A line keeps the number while the app keeps the control and the
+     * control keeps its role and name and stands in a row that says the same: lists reuse one box
+     * for another row, and the number must not follow the box to that row.
      */
     static final class Numbers {
-        private final Map<List<Object>, long[]> known = new HashMap<>();
+        private static final class Known {
+            final int number;
+            long round, at;
+            List<Integer> clocks;
+            Known(int number) { this.number = number; }
+        }
+
+        private final Map<List<Object>, Known> known = new HashMap<>();
         private int last;
         private long round;
 
-        void assign(List<Line> lines) {
+        /** `now` in milliseconds tells whether a timer is still the same one. */
+        void assign(List<Line> lines, long now) {
             // Between two pages there is a moment without a window.
             if (lines.isEmpty()) return;
             round++;
+            known.values().removeIf(e -> e.round < round - 1);
             Beside.tell(lines);
             // A list may recycle the same button (for example, Delete) inside a different row.
             Map<Node, Integer> parents = new java.util.IdentityHashMap<>();
@@ -385,16 +395,27 @@ final class Outline {
                 Node n = l.node;
                 Integer parent = null;
                 for (Node p = n.parent; p != null && !p.scrollable && parent == null; p = p.parent) parent = parents.get(p);
-                List<Object> key = List.of(n.window, n.source, parent == null ? 0 : parent, l.label(), n.isActionable() ? l.row : "");
-                long[] entry = known.get(key);
+                List<Object> key = List.of(n.window, n.source, parent == null ? 0 : parent, l.label(), l.row);
+                Known entry = known.get(key);
                 // Two lines never share a number, whatever the app says about itself.
-                if (entry != null && entry[1] == round) { l.number = ++last; parents.put(n, l.number); continue; }
-                if (entry == null || entry[1] < round - 1) known.put(key, entry = new long[] { ++last, 0 });
-                entry[1] = round;
-                l.number = (int) entry[0];
+                if (entry != null && entry.round == round) { l.number = ++last; parents.put(n, l.number); continue; }
+                if (entry == null || !ranOn(entry.clocks, l.clocks, now - entry.at)) known.put(key, entry = new Known(++last));
+                entry.round = round;
+                entry.at = now;
+                entry.clocks = l.clocks;
+                l.number = entry.number;
                 parents.put(n, l.number);
             }
-            known.values().removeIf(e -> e[1] < round - 1);
+        }
+
+        /** Whether each timer stood still or went on as long as the time that has passed. */
+        private static boolean ranOn(List<Integer> then, List<Integer> now, long ms) {
+            if (then.size() != now.size()) return false;
+            for (int i = 0; i < now.size(); i++) {
+                int went = Math.abs(now.get(i) - then.get(i));
+                if (went > 0 && Math.abs(went - ms / 1000.0) > 2) return false;
+            }
+            return true;
         }
     }
 
@@ -436,6 +457,11 @@ final class Outline {
     /** Signs on keys, and what apps call those keys for people who cannot see them. */
     private static final String[][] SIGNS = { { "+", "plus", "add" }, { "-", "−", "–", "minus", "subtract" }, { "×", "*", "x", "multiply", "times" }, { "÷", "/", "divide", "divided by" },
         { "=", "equals", "equal" }, { "%", "percent" }, { ".", "point", "decimal point", "dot", "decimal" }, { "ac", "c", "all clear", "clear", "clear all" }, { "⌫", "backspace", "delete" }, { "()", "( )", "left or right parenthesis", "parentheses" } };
+
+    static boolean isSign(String name) {
+        for (String[] signs : SIGNS) if (List.of(signs).contains(name.toLowerCase(Locale.ROOT))) return true;
+        return false;
+    }
 
     /** Lines a name can mean, best kind of match first: the whole name, one piece of it, an id, the sign for it. */
     static List<Line> named(List<Line> lines, String name) {

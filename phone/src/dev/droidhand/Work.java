@@ -203,14 +203,12 @@ final class Work {
         final String label;
         final int x, y, window;
         final long source;
-        final String row;
         Spot(Outline.Line l, float scale) {
             label = l.label();
             x = (int) ((l.node.left + l.node.right) / 2 / scale);
             y = (int) ((l.node.top + l.node.bottom) / 2 / scale);
             window = l.node.window;
             source = l.node.source;
-            row = l.row;
         }
         boolean is(Outline.Line l, float scale) {
             Spot o = new Spot(l, scale);
@@ -949,8 +947,8 @@ final class Work {
             if (!token.substring(0, Math.max(0, colon)).equals(epoch)) throw new Refusal("stale_token", "that number is from before droidhand restarted", "look again");
             int number = Integer.parseInt(token.substring(colon + 1));
             look();
+            if (shown.contains(number)) for (Outline.Line l : view.lines) if (l.number == number) return l;
             Spot was = places.get(number);
-            if (shown.contains(number)) for (Outline.Line l : view.lines) if (l.number == number && l.row.equals(was.row)) return l;
             Outline.Line now = null;
             int same = 0;
             if (was != null) for (Outline.Line l : view.lines) if (was.is(l, scale(view))) { now = l; same++; }
@@ -1120,7 +1118,7 @@ final class Work {
             checkInput();
             input.key(KeyEvent.KEYCODE_BACK, 0);
             rest(at, screen.top());
-            for (Outline.Line l : look().lines) if (isSame(l, line) && !view.keyboard) { press(l, target, times, hold); return; }
+            for (Outline.Line l : look().lines) if (l.number == line.number && !view.keyboard) { press(l, target, times, hold); return; }
         }
         // A row at the edge of its list, below a bar: the list can bring it out from there.
         if (!cleared) for (Node list = n.parent; list != null; list = list.parent) {
@@ -1147,9 +1145,9 @@ final class Work {
             List<Outline.Line> rows = holding(target.optString("within"));
             if (rows.size() != 1) return null;
             List<Outline.Line> matches = Outline.inRow(view.lines, rows.get(0).node.row(view.height / 2), target.optString("name"));
-            return matches.size() == 1 && isSame(matches.get(0), line) ? matches.get(0) : null;
+            return matches.size() == 1 && matches.get(0).number == line.number ? matches.get(0) : null;
         }
-        for (Outline.Line l : view.lines) if (isSame(l, line)) return l;
+        for (Outline.Line l : view.lines) if (l.number == line.number) return l;
         // What deletes or pays has to be in the same row still.
         if (Outline.weighty(line.name)) return null;
         String called = target == null || !target.optString("by").equals("locator") ? "" : target.optString("name");
@@ -1158,8 +1156,6 @@ final class Work {
         }
         return null;
     }
-
-    private static boolean isSame(Outline.Line now, Outline.Line then) { return now.number == then.number && now.row.equals(then.row); }
 
     /** The list was moved already to bring out what is to be pressed. */
     private boolean cleared;

@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -14,10 +15,15 @@ import java.util.regex.Pattern;
  * one more look, and a press in another row can cost anything.
  */
 final class Beside {
-    /** The only things in a row that may change while it stays the same row: a timer that runs, and how many of it are wanted. */
-    private static final Pattern TIMER = Pattern.compile("(?i)(\\d+ ?h((ou)?rs?)?,? ?)?(\\d+ ?m(in(ute)?s?)?,? ?)?\\d+ ?s(ec(ond)?s?)?"),
-        QUANTITY = Pattern.compile("(?i)(qty|quantity)\\W*\\d{1,3}"), QUANTITY_WORD = Pattern.compile("(?i)(qty|quantity)\\W*"), COUNT = Pattern.compile("\\d{1,3}"),
+    /** How many of it are wanted, which may change while a row stays the same. */
+    private static final Pattern QUANTITY = Pattern.compile("(?i)(qty|quantity)\\W*\\d{1,3}"), QUANTITY_WORD = Pattern.compile("(?i)(qty|quantity)\\W*"), COUNT = Pattern.compile("\\d{1,3}"),
         LESS = Pattern.compile("(?i)[-−–]|minus|(decrease|reduce)\\b.*"), MORE = Pattern.compile("(?i)\\+|plus|increase\\b.*");
+    /** A timer may run on when a button for timers stands beside it, and as fast as time goes by. An iPhone 6S is none. */
+    private static final Pattern CLOCK = Pattern.compile("(?:(\\d+):)?(\\d+):(\\d\\d)(?:[.,]\\d+)?"),
+        UNITS = Pattern.compile("(?i)(?:(\\d+) ?h(?:(?:ou)?rs?)?,? ?)?(?:(\\d+) ?m(?:in(?:ute)?s?)?,? ?)?(\\d+) ?s(?:ec(?:ond)?s?)?"),
+        FOR_TIMERS = Pattern.compile("(?i)(pause|resume|stop|start|reset)( timer| stopwatch)?"), RUNS = Pattern.compile("(?i)\\d:\\d\\d|\\d ?s(ec(ond)?s?)?\\b");
+    /** A key of a calculator or a phone: one character, and the letters under a digit. */
+    private static final Pattern KEY = Pattern.compile("[\\d*#][, ]*[A-Z+ ]*");
 
     private final List<Outline.Line> lines;
     /** The list or page that each line scrolls with, or its window. What is in a list inside another one does not speak for the outer one. */
@@ -32,12 +38,23 @@ final class Beside {
         final String settled, all;
         /** Whether something in it can say what a row is about, and whether one such thing stands nowhere else. */
         final boolean tells, names;
-        Text(String settled, String all, boolean tells, boolean names) { this.settled = settled; this.all = all; this.tells = tells; this.names = names; }
+        /** The timers that were left out, in seconds. */
+        final List<Integer> clocks;
+
+        Text(String settled, String all, boolean tells, boolean names, List<Integer> clocks) {
+            this.settled = settled;
+            this.all = all;
+            this.tells = tells;
+            this.names = names;
+            this.clocks = clocks;
+        }
     }
 
     private final Map<List<Object>, Text> read = new HashMap<>();
     private final Map<List<Object>, Integer> count = new HashMap<>();
-    private final String[] rows;
+    private final Map<Node, String> headings = new IdentityHashMap<>();
+    /** How many keys a page has. */
+    private final Map<Node, Integer> keys = new IdentityHashMap<>();
 
     private Beside(List<Outline.Line> lines) {
         this.lines = lines;
@@ -46,7 +63,6 @@ final class Beside {
         before = new int[size];
         after = new int[size];
         spans = new int[size][];
-        rows = new String[size];
         Map<List<Object>, Integer> last = new HashMap<>();
         for (int i = 0; i < size; i++) {
             Node top = lines.get(i).node;
@@ -63,6 +79,7 @@ final class Beside {
             after[i] = size;
             if (twin != null) after[twin] = i;
         }
+        for (int i = 0; i < size; i++) if (isKey(i)) keys.merge(page[i], 1, Integer::sum);
         for (int i = 0; i < size; i++) if ((spans[i] = span(i)) != null) {
             count.merge(key(i, true), 1, Integer::sum);
             count.merge(key(i, false), 1, Integer::sum);
@@ -72,31 +89,48 @@ final class Beside {
     /** Notes for each line what its row says. */
     static void tell(List<Outline.Line> lines) {
         Beside b = new Beside(lines);
-        for (int i = 0; i < lines.size(); i++) lines.get(i).row = isPage(lines.get(i).node) ? "" : b.row(i);
+        for (int i = 0; i < lines.size(); i++) {
+            lines.get(i).row = "";
+            lines.get(i).clocks = List.of();
+            if (b.spans[i] != null) b.row(i, lines.get(i));
+        }
+        for (int i = 0; i < lines.size(); i++) if (!isPage(lines.get(i).node)) lines.get(i).row += b.heading(b.page[i]);
     }
 
-    private String row(int i) {
-        if (rows[i] != null) return rows[i];
-        String row = "";
-        if (spans[i] != null) {
-            Text says = read(i, spans[i]);
-            // Two rows that differ in nothing but a timer or a quantity are told apart by that, and equal ones by their place.
-            row = says.tells && count.get(key(i, true)) == 1 ? says.settled : says.all;
-            int alike = count.get(key(i, false));
-            Node n = lines.get(i).node;
-            if (!says.tells || alike > 1) row += " @" + n.left + "," + n.top + " of " + alike;
+    private void row(int i, Outline.Line l) {
+        Text says = read(i, spans[i]);
+        // Two rows that differ in nothing but a timer or a quantity are told apart by that, and equal ones by their place.
+        boolean one = count.get(key(i, true)) == 1 && (says.tells || !says.clocks.isEmpty());
+        l.row = one ? says.settled : says.all;
+        if (one) l.clocks = says.clocks;
+        int alike = count.get(key(i, false));
+        if (!says.tells || alike > 1) l.row += " @" + l.node.left + "," + l.node.top + " of " + alike;
+        // What stands in the fields is what a button like "Pay" confirms.
+        if (l.node.isActionable() && Outline.weighty(l.name)) for (int j = 0; j < lines.size(); j++) {
+            Node n = lines.get(j).node;
+            if (j == i || n.window != l.node.window || twin(i) && (j < spans[i][0] || j > spans[i][1]) || !n.editable && !n.checkable && !n.isSlider()) continue;
+            l.row += ", " + lines.get(j).label() + " = " + lines.get(j).value + " " + n.error + (n.checkable && n.checked >= 0 && !n.lookedAt ? n.checked : "");
         }
-        // A list in a list belongs to a row of the outer one.
-        int[] list = boxes.get(page[i]);
-        if (isPage(page[i]) && lines.get(list[0]).node == page[i] && page[list[0]] != page[i] && isPage(page[list[0]])) row += ", in " + row(list[0]);
-        return rows[i] = row;
+    }
+
+    /** The words above a list, back to the list before it: a shelf shows the same milk in another store. */
+    private String heading(Node list) {
+        int at = isPage(list) ? boxes.get(list)[0] : 0;
+        if (lines.get(at).node != list || page[at] == list) return "";
+        String known = headings.get(list);
+        if (known != null) return known;
+        StringBuilder out = new StringBuilder();
+        for (int j = at - 1; j >= 0 && !(page[j] == page[at] && isPage(lines.get(j).node)); j--) if (page[j] == page[at] && tells(j) && !RUNS.matcher(lines.get(j).name).find()) out.append(", below ").append(lines.get(j).name);
+        headings.put(list, known = out + heading(page[at]));
+        return known;
     }
 
     /** The first and the last line of the row that a control stands in. Null when its own name says all that the row says. */
     private int[] span(int i) {
         Outline.Line l = lines.get(i);
         Node n = l.node, c = n;
-        boolean twin = before[i] >= 0 || after[i] < lines.size(), list = isPage(page[i]) && !(page[i].children.size() == 1 && page[i].className.matches(".*(ScrollView|WebView)"));
+        boolean twin = twin(i), list = isPage(page[i]) && !(page[i].children.size() == 1 && page[i].className.matches(".*(ScrollView|WebView)"));
+        if (isPage(n) || isKey(i) && keys.get(page[i]) >= 10) return null;
         int tall = page[i].height();
         // The largest box that has no other control of this name; without such a control, a row of the list or a part of the page.
         while (c.parent != null && c != page[i] && c.parent != page[i] && !holdsTwin(c.parent, i) && (twin || list || c.parent.height() * 2 <= tall)) c = c.parent;
@@ -117,9 +151,17 @@ final class Beside {
         return boxes.get(o);
     }
 
+    /** Whether the next thing beside `c` is only words or figures, such as an account or a price, and no row of its own. */
     private boolean loose(int i, Node c, int j, int step, int[] around) {
         while (j >= around[0] && j <= around[1] && (page[j] != page[i] || c.isInside(lines.get(j).node))) j += step;
-        return j >= around[0] && j <= around[1] && lines.get(j).node.parent == c.parent && tells(j);
+        if (j < around[0] || j > around[1]) return false;
+        boolean says = false;
+        int[] box = box(j, c);
+        for (int k = box[0]; k <= box[1]; k++) {
+            if (lines.get(k).node.isActionable() || isPage(lines.get(k).node)) return false;
+            says |= lines.get(k).name.codePoints().anyMatch(Character::isLetterOrDigit);
+        }
+        return says;
     }
 
     private Text read(int i, int[] span) {
@@ -127,27 +169,44 @@ final class Beside {
         Text text = read.get(key);
         if (text != null) return text;
         List<String> settled = new ArrayList<>(), all = new ArrayList<>();
-        boolean tells = false, names = false;
+        List<Integer> clocks = new ArrayList<>();
+        boolean tells = false, names = false, runs = false;
+        for (int j = span[0]; j <= span[1]; j++) runs |= page[j] == page[i] && isNamed(j, FOR_TIMERS, true);
         for (int j = span[0]; j <= span[1]; j++) if (page[j] == page[i]) {
             boolean told = tells(j);
             tells |= told;
-            names |= told && before[j] < 0 && after[j] == lines.size();
+            names |= told && !twin(j);
             for (String p : lines.get(j).parts) {
-                settled.add(settled(j, p));
+                int clock = runs ? seconds(p) : -1;
+                if (clock >= 0) clocks.add(clock);
+                settled.add(clock >= 0 || isQuantity(j, p) ? "#" : p);
                 all.add(p);
             }
         }
-        read.put(key, text = new Text(String.join(", ", settled), String.join(", ", all), tells, names));
+        read.put(key, text = new Text(String.join(", ", settled), String.join(", ", all), tells, names, clocks));
         return text;
     }
 
-    /** What may change in its row without making another row of it is left out. */
-    private String settled(int j, String part) {
-        if (COUNT.matcher(part).matches() && (isNamed(j - 1, QUANTITY_WORD, false) || isNamed(j - 1, LESS, true) && isNamed(j + 1, MORE, true))) return "#";
-        return settled(part);
+    private boolean isQuantity(int j, String part) {
+        return QUANTITY.matcher(part).matches() || COUNT.matcher(part).matches() && (isNamed(j - 1, QUANTITY_WORD, false) || isNamed(j - 1, LESS, true) && isNamed(j + 1, MORE, true));
     }
 
-    static String settled(String part) { return TIMER.matcher(part).matches() || QUANTITY.matcher(part).matches() ? "#" : part; }
+    /** What a timer shows, or -1 when it is none. */
+    private static int seconds(String part) {
+        for (Pattern p : new Pattern[] { CLOCK, UNITS }) {
+            Matcher m = p.matcher(part);
+            if (part.length() > 40 || !m.matches()) continue;
+            int all = 0;
+            for (int g = 1; g <= 3; g++) all = all * 60 + (m.group(g) == null || m.group(g).length() > 4 ? 0 : Integer.parseInt(m.group(g)));
+            return all;
+        }
+        return -1;
+    }
+
+    private boolean isKey(int i) {
+        Outline.Line l = lines.get(i);
+        return l.node.isActionable() && !twin(i) && !Outline.weighty(l.name) && (l.name.codePointCount(0, l.name.length()) == 1 || KEY.matcher(l.name).matches() || Outline.isSign(l.name));
+    }
 
     private boolean isNamed(int j, Pattern name, boolean control) {
         return j >= 0 && j < lines.size() && lines.get(j).node.isActionable() == control && name.matcher(lines.get(j).name).matches();
@@ -157,12 +216,13 @@ final class Beside {
     private boolean tells(int j) {
         Outline.Line l = lines.get(j);
         if (l.node.isActionable() || isPage(l.node)) return false;
-        for (String p : l.parts) if (lettered(p) && settled(p).equals(p) && !QUANTITY_WORD.matcher(p).matches()) return true;
+        for (String p : l.parts) if (lettered(p) && seconds(p) < 0 && !QUANTITY.matcher(p).matches() && !QUANTITY_WORD.matcher(p).matches()) return true;
         return false;
     }
 
     private List<Object> key(int i, boolean settled) { return List.of(page[i], lines.get(i).label(), settled, settled ? read(i, spans[i]).settled : read(i, spans[i]).all); }
     private List<Object> called(int i) { return List.of(page[i], lines.get(i).label()); }
+    private boolean twin(int i) { return before[i] >= 0 || after[i] < lines.size(); }
     private boolean holdsTwin(Node n, int i) { int[] box = boxes.get(n); return box[0] <= before[i] || box[1] >= after[i]; }
     private static boolean isPage(Node n) { return n.scrollable && !n.editable; }
 

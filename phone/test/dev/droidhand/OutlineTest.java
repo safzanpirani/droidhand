@@ -89,6 +89,7 @@ public final class OutlineTest {
         numbers();
         neighbours();
         otherRows();
+        besideTheBox();
         rows();
         scrolls();
         kept();
@@ -232,7 +233,7 @@ public final class OutlineTest {
         row.text = "Battery";
         is("the same button in a different row has a new number", "true", String.valueOf(number(numbers, list, 2) != before));
         before = number(numbers, list, 2);
-        numbers.assign(List.of());
+        numbers.assign(List.of(), 0);
         is("a moment without a window changes no number", String.valueOf(before), String.valueOf(number(numbers, list, 2)));
     }
 
@@ -325,13 +326,15 @@ public final class OutlineTest {
     }
 
     /** The number of a control before and after something in its row has changed, or its box was used for another row. */
-    private static String press(Node root, long source, Runnable change) {
+    private static String press(Node root, long source, Runnable change) { return press(root, source, change, 1000); }
+
+    private static String press(Node root, long source, Runnable change, long ms) {
         Outline.Numbers numbers = new Outline.Numbers();
         int[] number = { 0, 0 };
         for (int look = 0; look < 2; look++) {
             if (look == 1) change.run();
             List<Outline.Line> lines = Outline.of(root);
-            numbers.assign(lines);
+            numbers.assign(lines, look * ms);
             for (Outline.Line l : lines) if (l.node.source == source) number[look] = l.number;
         }
         return number[0] == number[1] ? "pressed" : "refused";
@@ -367,7 +370,9 @@ public final class OutlineTest {
         // Digits say which account, order or payment it is. Only a timer and a quantity may run on.
         String[][] changes = { { "Repeat", "Alex", "••1234", "••9876", "refused" }, { "Repeat", "Order 1234", "₹240", "₹75", "refused" }, { "Details", "Swiggy", "12 Dec", "9 Dec", "refused" },
             { "Pay", "Rent", "₹900", "₹9,000", "refused" }, { "ADD", "Milk", "500 ml", "200 ml", "refused" }, { "Edit", "Alarm", "07:00", "07:30", "refused" }, { "Call", "Asha", "98200 12345", "98200 12346", "refused" },
-            { "Pause", "Eggs", "4m 33s", "4m 32s", "pressed" }, { "Delete", "Eggs", "1h 4m 33s", "1h 4m 32s", "pressed" }, { "Pause", "Eggs", "28 s", "27 s", "pressed" }, { "+", "Eggs", "Qty: 1", "Qty: 2", "pressed" }, { "+", "Eggs", "Quantity 9", "Quantity 10", "pressed" } };
+            { "Pause", "Eggs", "4m 33s", "4m 32s", "pressed" }, { "Pause", "Eggs", "1h 4m 33s", "1h 4m 32s", "pressed" }, { "Pause", "Eggs", "28 s", "27 s", "pressed" },
+            { "Pause", "Eggs", "04:33", "04:32", "pressed" }, { "Pause", "Eggs", "0 hours 4 minutes 33 seconds", "0 hours 4 minutes 32 seconds", "pressed" }, { "Pause", "Eggs", "04:33", "04:12", "refused" }, { "Pause", "Eggs", "10m 0s", "4m 33s", "refused" },
+            { "Buy", "iPhone", "6S", "5S", "refused" }, { "ADD", "iPhone", "6S", "5S", "refused" }, { "Delete", "Eggs", "04:33", "04:32", "refused" }, { "+", "Eggs", "Qty: 1", "Qty: 2", "pressed" }, { "+", "Eggs", "Quantity 9", "Quantity 10", "pressed" } };
         for (String[] c : changes) for (int rows = 1; rows < 3; rows++) {
             Node list = rows == 1 ? shop(c[0], new String[] { c[1], c[2] }) : shop(c[0], new String[] { c[1], c[2] }, new String[] { "Something else", c[2] });
             is(c[1] + ", " + c[2] + " and then " + c[3] + ", " + rows, c[4], press(list, 19, () -> child(list, 0, 1).text = c[3]));
@@ -432,13 +437,82 @@ public final class OutlineTest {
             is(below, below.startsWith("B") ? "pressed" : "refused", press(list, 3, () -> child(list, 0).text = "Tea"));
         }
 
-        // Text that takes a touch without saying so keeps its number, and its row tells.
-        Node words = shop(new String[] { "Milk", "Remove it" }, new String[] { "Eggs", "Remove it" });
-        List<Outline.Line> then = Outline.of(words), now;
-        new Outline.Numbers().assign(then);
-        child(words, 0, 0).text = "Tea";
-        new Outline.Numbers().assign(now = Outline.of(words));
-        is("the row of plain text", "Milk, Remove it, Remove / Tea, Remove it, Remove", then.get(2).row + " / " + now.get(2).row);
+        // Plain text has a number too, by which a drawn button in its row is found again.
+        Node words = shop(new String[] { "Milk", "500 ml" }, new String[] { "Eggs", "12" });
+        is("text in a row that says something else", "refused", press(words, 11, () -> child(words, 0, 1).text = "1 L"));
+    }
+
+    /** What a second review found. */
+    private static void besideTheBox() {
+        // The account, or the price, stands below the box with the name and the button.
+        for (String below : new String[] { "••1234", "₹240" }) for (boolean boxed : new boolean[] { false, true }) for (int rows = 1; rows < 3; rows++) {
+            Node list = node(null, "RecyclerView", 1, 0, 0, 1000, 2000);
+            list.scrollable = true;
+            Node first = null;
+            for (int i = 0; i < rows; i++) {
+                Node box = node(list, "LinearLayout", 10 + i * 10, 0, i * 200, 1000, i * 200 + 100);
+                node(box, "TextView", 11 + i * 10, 0, i * 200, 500, i * 200 + 100).text = i == 0 ? "Alex" : "Asha";
+                button(box, 12 + i * 10, 600, i * 200, 1000, "Repeat");
+                Node under = boxed ? node(list, "LinearLayout", 13 + i * 10, 0, i * 200 + 100, 1000, i * 200 + 200) : list;
+                Node text = node(under, "TextView", 14 + i * 10, 0, i * 200 + 100, 1000, i * 200 + 200);
+                text.text = i == 0 ? below : "₹75";
+                if (i == 0) first = text;
+            }
+            Node text = first;
+            is(below + " below the box, " + rows, "refused", press(list, 12, () -> text.text = "₹9,876"));
+        }
+
+        // What a button confirms stands in the fields, also when those scroll and the button does not.
+        for (String button : new String[] { "Pay", "Send", "Submit", "Delete", "Next" }) for (boolean apart : new boolean[] { false, true }) {
+            Node page = node(null, "FrameLayout", 1, 0, 0, 1000, 2000), form = apart ? node(page, "ScrollView", 2, 0, 0, 1000, 1700) : page;
+            form.scrollable = apart;
+            Node amount = node(form, "EditText", 3, 0, 1000, 1000, 1100);
+            amount.editable = true;
+            amount.hint = "Amount";
+            amount.text = "450";
+            Node upi = node(form, "RadioButton", 4, 0, 1200, 1000, 1300);
+            upi.checkable = upi.clickable = true;
+            upi.text = "UPI";
+            button(page, 5, 0, 1800, 1000, button);
+            String want = button.equals("Next") ? "pressed" : "refused";
+            is(button + " after another amount", want, press(page, 5, () -> amount.text = "900"));
+            is(button + " beside an error", want, press(page, 5, () -> amount.error = "Too much"));
+            is(button + " after another choice", want, press(page, 5, () -> upi.checked = 1));
+            is(button + " and the cursor", "pressed", press(page, 5, () -> amount.focused = true));
+        }
+
+        // A shelf that goes to the side, on a page that does not move.
+        Node page = node(null, "LinearLayout", 1, 0, 0, 1000, 2000);
+        Node title = node(page, "TextView", 2, 0, 0, 1000, 100), ends = node(page, "TextView", 3, 0, 100, 1000, 200), shelf = node(page, "RecyclerView", 4, 0, 200, 1000, 700);
+        title.text = "Store A";
+        ends.text = "Offer ends in 04:33";
+        shelf.scrollable = true;
+        for (int k = 0; k < 2; k++) {
+            Node tile = node(shelf, "LinearLayout", 10 + k * 10, k * 500, 200, k * 500 + 480, 700);
+            node(tile, "TextView", 11 + k * 10, k * 500, 200, k * 500 + 480, 300).text = k == 0 ? "Milk" : "Bread";
+            button(tile, 12 + k * 10, k * 500, 400, k * 500 + 480, "ADD");
+        }
+        Node total = node(page, "TextView", 5, 0, 1800, 1000, 1900);
+        total.text = "Total ₹40";
+        is("the total below the list", "pressed", press(page, 12, () -> total.text = "Total ₹80"));
+        is("an offer that runs out", "pressed", press(page, 12, () -> ends.text = "Offer ends in 04:32"));
+        is("another store on the same shelf", "refused", press(page, 12, () -> title.text = "Store B"));
+        for (String action : new String[] { "Pause", "Details" }) {
+            Node one = shop(action, new String[] { "04:33" });
+            is("the only timer needs no name, " + action, action.equals("Pause") ? "pressed" : "refused", press(one, 19, () -> child(one, 0, 0).text = "03:20", 73_000));
+        }
+        Node two = shop("Pause", new String[] { "04:33" }, new String[] { "10:00" });
+        is("two timers without names", "refused", press(two, 19, () -> child(two, 0, 0).text = "04:32"));
+
+        // Keys mean what is written on them, whatever the display says.
+        String[][] pads = { { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "+", "=", "AC" }, { "1", "2, ABC", "3, DEF", "4, GHI", "5, JKL", "6, MNO", "7, PQRS", "8, TUV", "9, WXYZ", "*", "0, +", "#", "Call" }, { "1", "2", "3", "Buy" } };
+        for (String[] pad : pads) {
+            Node keys = node(null, "View", 1, 0, 0, 1000, 2000), display = node(keys, "TextView", 2, 0, 0, 1000, 200);
+            display.text = "Result 3";
+            for (int i = 0; i < pad.length; i++) button(keys, 10 + i, i % 3 * 300, 300 + i / 3 * 100, i % 3 * 300 + 280, pad[i]);
+            is("a key, " + pad.length, pad.length > 10 ? "pressed" : "refused", press(keys, 11, () -> display.text = "Result 38"));
+            is(pad[pad.length - 1], pad[pad.length - 1].equals("AC") ? "pressed" : "refused", press(keys, 9 + pad.length, () -> display.text = "Result 389"));
+        }
     }
 
     private static Node button(Node parent, long source, int left, int top, int right, String text) {
@@ -561,7 +635,7 @@ public final class OutlineTest {
     /** The numbers of what can be pressed and is called so. */
     private static List<Integer> buttons(Outline.Numbers numbers, Node root, String name) {
         List<Outline.Line> lines = Outline.of(root);
-        numbers.assign(lines);
+        numbers.assign(lines, 0);
         List<Integer> out = new ArrayList<>();
         for (Outline.Line l : lines) if (l.node.isActionable() && l.name.equals(name)) out.add(l.number);
         return out;
@@ -803,7 +877,7 @@ public final class OutlineTest {
 
     private static int number(Outline.Numbers numbers, Node root, int line) {
         List<Outline.Line> lines = Outline.of(root);
-        numbers.assign(lines);
+        numbers.assign(lines, 0);
         return lines.get(line).number;
     }
 

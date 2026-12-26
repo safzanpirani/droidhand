@@ -73,7 +73,7 @@ it was not asked for. Look at it first. Repeat only what has `"sent":false`.
 |---|---|
 | `not_found` | the hint has names that come near; look at the listing |
 | `ambiguous_target` | use `within`, or a number |
-| `stale_token` | that control is gone, or its row says something else now, be it a price or a digit; only a timer like `4m 33s` and a quantity may run on. The hint tells what stands there. Look again before you press |
+| `stale_token` | that control is gone, or its row says something else now, be it a price or a digit; only a timer that runs beside its Pause button and a quantity may change. A button like Pay, Send or Submit also belongs to what the fields hold: after filling them, press it by name. The hint tells what stands there. Look again before you press |
 | `covered` | something lies over it, the message says what; close it or scroll |
 | `not_taken` | the effect is uncertain; check the result before repeating anything |
 | `settled`, `timeout` | the text did not come; read what is there instead |
