@@ -90,6 +90,7 @@ public final class OutlineTest {
         neighbours();
         otherRows();
         rows();
+        scrolls();
         kept();
         names();
         touch();
@@ -445,6 +446,46 @@ public final class OutlineTest {
         b.clickable = true;
         b.text = text;
         return b;
+    }
+
+    /** A list whose places on the screen are used again for whatever row stands there. */
+    private static void scrolls() {
+        for (String button : new String[] { "Remove", "" }) {
+            Rows rows = new Rows();
+            for (int from : new int[] { 0, 3 }) {
+                String[][] orders = new String[5][];
+                for (int i = 0; i < 5; i++) orders[i] = new String[] { "Order " + (char) ('A' + from + i) };
+                Node list = shop(button, orders);
+                move(list, 100);
+                list.moreBefore = from > 0;
+                list.moreAfter = from == 0;
+                if (button.isEmpty()) for (Node row : list.children) { row.children.remove(1); row.clickable = true; }
+                // Scrolled by a little less than three rows, as a finger does it.
+                if (from > 0) for (Node row : list.children) move(row, 20);
+                rows.look(Outline.of(list), list, "order");
+            }
+            String all = String.join(" ", rows.first(20)).replaceAll("(Item|Text) \"Order (.)\"", "$2");
+            is("eight orders in five boxes" + button, "A B C D E F G H", all);
+            is("and nothing was missed", "false", String.valueOf(rows.jumped));
+        }
+        // Words that stay above the rows are more than the rows that both looks have.
+        Rows below = new Rows();
+        for (int from : new int[] { 0, 3 }) {
+            Node list = shop("Remove", new String[] { "Order " + (char) ('A' + from) }, new String[] { "Order " + (char) ('B' + from) }, new String[] { "Order " + (char) ('C' + from) }, new String[] { "Order " + (char) ('D' + from) });
+            move(list, 100);
+            for (Node row : list.children) move(row, 100);
+            for (int i = 0; i < 3; i++) node(list, "TextView", 5 + i, i * 300, 110, i * 300 + 290, 190).text = List.of("All", "Open", "Done").get(i);
+            below.look(Outline.of(list), list, "order");
+        }
+        is("rows below a title that stays", "A B C D E F G", String.join(" ", below.first(20)).replaceAll("Text \"Order (.)\"", "$1"));
+        // Two whole rows at one place, in one box.
+        Rows rows = new Rows();
+        for (String second : new String[] { "Bread", "Tea" }) {
+            Node list = shop(new String[] { "Milk" }, new String[] { second }, new String[] { "Eggs" });
+            move(list, 100);
+            rows.look(Outline.of(list), list, "e");
+        }
+        is("a row that was put in the place of another", "true", String.valueOf(rows.first(20).toString().contains("Bread") && rows.first(20).toString().contains("Tea")));
     }
 
     private static Node node(Node parent, String className, long source, int left, int top, int right, int bottom) {

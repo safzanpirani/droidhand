@@ -1,22 +1,42 @@
 package dev.droidhand;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
  * The rows of a list, put together from several looks while it scrolls. Two rows of one look are
- * two rows, however alike they are. Of two looks a row is the same when it stands at the same
- * place of the list, which follows from how far the lines that both looks have were moved.
+ * two rows, however alike they are. Of two looks a row is the same when it says the same and stands
+ * at the same place of the list, which follows from how far the words moved that both looks have.
  */
 final class Rows {
     private static final class Row {
-        String line;
+        final String line;
+        final List<String> parts;
         final long top;
         final int left;
-        final long source;
-        Row(String line, long top, int left, long source) { this.line = line; this.top = top; this.left = left; this.source = source; }
+        /** It goes on below the edge of the list, so some of its words may be missing. */
+        final boolean cut;
+
+        Row(List<Outline.Line> lines, Outline.Line l, Node list, long scrolled) {
+            line = say(lines, l);
+            parts = new ArrayList<>();
+            // A timer that has run on and a quantity do not make another row of it.
+            for (String p : l.name.isEmpty() ? inside(lines, l) : l.parts) parts.add(Beside.settled(p));
+            top = l.node.top + scrolled;
+            left = l.node.left;
+            cut = l.node.bottom >= list.bottom;
+        }
+
+        /** Whether it stands at the place of `o` and says the same. Of two rows that are whole nothing may differ. */
+        boolean is(Row o) {
+            return Math.abs(top - o.top) <= 3 && Math.abs(left - o.left) <= 3 && (parts.equals(o.parts) || o.cut && parts.containsAll(o.parts) || cut && o.parts.containsAll(parts));
+        }
     }
 
     private final List<Row> rows = new ArrayList<>();
@@ -56,48 +76,48 @@ final class Rows {
         for (Outline.Line l : here) {
             // A row that is cut at the upper edge was there in the look before.
             if (!first && list.moreBefore && l.node.top <= list.top) continue;
-            String line = say(lines, l);
-            long top = l.node.top + scrolled;
-            Row same = null;
-            for (Row r : had) {
-                long off = Math.abs(r.top - top);
-                boolean told = r.line.equals(line), box = r.source == l.node.source;
-                if (off <= 3 && Math.abs(r.left - l.node.left) <= 3 && (told || box) || told && box && off * 2 < list.height()) { same = r; break; }
-            }
+            Row row = new Row(lines, l, list, scrolled), same = null;
+            for (Row r : had) if (row.is(r)) { same = r; break; }
             if (same != null) {
                 had.remove(same);
-                // A row that is cut at the lower edge lacks some of its words, and comes again.
-                if (line.length() > same.line.length()) same.line = line;
+                if (same.cut && row.parts.size() > same.parts.size()) rows.set(rows.indexOf(same), row);
                 continue;
             }
             int at = rows.size();
-            while (!first && at > 0 && rows.get(at - 1).top > top + 3) at--;
-            rows.add(at, new Row(line, top, l.node.left, l.node.source));
+            while (!first && at > 0 && rows.get(at - 1).top > row.top + 3) at--;
+            rows.add(at, row);
             added++;
         }
         return added;
     }
 
-    /** How far the lines went that both looks have; below zero is up. Null when they have none in common. */
+    /** How far the lines went that both looks have; below zero is up. Null when they have none in common that no other line looks like. */
     private static Integer moved(List<Outline.Line> old, int oldTop, List<Outline.Line> now, int top) {
-        // A box with the same words counts most. Boxes are used again for other rows, and rows can be alike.
-        for (int rule = 0; rule < 3; rule++) {
-            TreeMap<Integer, Integer> votes = new TreeMap<>();
-            for (Outline.Line a : old) for (Outline.Line b : now) {
-                // Where a line begins that is cut at the upper edge is not told.
-                if (a.node.top <= oldTop || b.node.top <= top || b.node.top > a.node.top || a.node.left != b.node.left) continue;
-                boolean box = a.node.source == b.node.source, told = a.label().equals(b.label());
-                if (rule == 0 ? box && told : rule == 1 ? told : box) votes.merge(b.node.top - a.node.top, 1, Integer::sum);
-            }
-            Integer best = null;
-            int most = 0;
-            for (int way : votes.keySet()) {
-                int count = votes.get(way) + votes.getOrDefault(way - 1, 0) + votes.getOrDefault(way + 1, 0);
-                if (count > most) { most = count; best = way; }
-            }
-            if (best != null) return best;
+        Map<String, Outline.Line> was = single(old), is = single(now);
+        TreeMap<Integer, Integer> votes = new TreeMap<>();
+        for (String name : is.keySet()) if (was.containsKey(name)) {
+            Node a = was.get(name).node, b = is.get(name).node;
+            // Where a line begins that is cut at the upper edge is not told.
+            if (a.top > oldTop && b.top > top && b.top <= a.top && a.left == b.left) votes.merge(b.top - a.top, 1, Integer::sum);
         }
-        return null;
+        // A title can stay where it is while the rows below it move.
+        if (votes.size() > 1) votes.remove(0);
+        Integer best = null;
+        int most = 0;
+        for (int way : votes.keySet()) {
+            int count = votes.get(way) + votes.getOrDefault(way - 1, 0) + votes.getOrDefault(way + 1, 0);
+            if (count > most) { most = count; best = way; }
+        }
+        return best;
+    }
+
+    /** The lines with a name that no other line of the look has, such as the button of every row. */
+    private static Map<String, Outline.Line> single(List<Outline.Line> lines) {
+        Map<String, Outline.Line> out = new HashMap<>();
+        Set<String> twice = new HashSet<>();
+        for (Outline.Line l : lines) if (!l.name.isEmpty() && out.put(l.label(), l) != null) twice.add(l.label());
+        out.keySet().removeAll(twice);
+        return out;
     }
 
     /** The rows of a list: what lies directly in it and has words. */
