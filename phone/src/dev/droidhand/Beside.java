@@ -19,7 +19,7 @@ final class Beside {
     private static final Pattern QUANTITY = Pattern.compile("(?i)(qty|quantity)\\W*\\d{1,3}"), QUANTITY_WORD = Pattern.compile("(?i)(qty|quantity)\\W*"), COUNT = Pattern.compile("\\d{1,3}"),
         LESS = Pattern.compile("(?i)[-−–]|minus|(decrease|reduce)\\b.*"), MORE = Pattern.compile("(?i)\\+|plus|increase\\b.*");
     /** A timer may run on when a button for timers stands beside it, and as fast as time goes by. An iPhone 6S is none. */
-    private static final Pattern CLOCK = Pattern.compile("(?:(\\d+):)?(\\d+):(\\d\\d)(?:[.,]\\d+)?"),
+    private static final Pattern CLOCK = Pattern.compile("[-−]?(?:(?:(\\d+):)?(\\d+):)?(\\d\\d?)(?:[.,]\\d+)?"),
         UNITS = Pattern.compile("(?i)(?:(\\d+) ?h(?:(?:ou)?rs?)?,? ?)?(?:(\\d+) ?m(?:in(?:ute)?s?)?,? ?)?(\\d+) ?s(?:ec(?:ond)?s?)?"),
         FOR_TIMERS = Pattern.compile("(?i)(pause|resume|stop|start|reset)( timer| stopwatch)?"), RUNS = Pattern.compile("(?i)\\d:\\d\\d|\\d ?s(ec(ond)?s?)?\\b");
     /** A key of a calculator or a phone: one character, and the letters under a digit. */
@@ -100,11 +100,11 @@ final class Beside {
     private void row(int i, Outline.Line l) {
         Text says = read(i, spans[i]);
         // Two rows that differ in nothing but a timer or a quantity are told apart by that, and equal ones by their place.
-        boolean one = count.get(key(i, true)) == 1 && (says.tells || !says.clocks.isEmpty());
+        boolean tells = says.tells || isInNamed(i), one = count.get(key(i, true)) == 1 && (tells || !says.clocks.isEmpty());
         l.row = one ? says.settled : says.all;
         if (one) l.clocks = says.clocks;
         int alike = count.get(key(i, false));
-        if (!says.tells || alike > 1) l.row += " @" + l.node.left + "," + l.node.top + " of " + alike;
+        if (!tells || alike > 1) l.row += " @" + l.node.left + "," + l.node.top + " of " + alike;
         // What stands in the fields is what a button like "Pay" confirms.
         if (l.node.isActionable() && Outline.weighty(l.name)) for (int j = 0; j < lines.size(); j++) {
             Node n = lines.get(j).node;
@@ -136,8 +136,9 @@ final class Beside {
         while (c.parent != null && c != page[i] && c.parent != page[i] && !holdsTwin(c.parent, i) && (twin || list || c.parent.height() * 2 <= tall)) c = c.parent;
         int[] box = boxes.get(c), around = c == page[i] || c.parent == null ? box : boxes.get(c.parent);
         // Words that stand loose beside a box or a control can be the name of what is in it.
-        boolean loose = loose(i, c, box[0] - 1, -1, around) || loose(i, c, box[1] + 1, 1, around);
-        if ((c != n || l.name.isEmpty()) && read(i, box).names && !loose) return box;
+        int[] with = { loose(i, c, box[0] - 1, -1, around), loose(i, c, box[1] + 1, 1, around) };
+        boolean loose = with[0] < box[0] || with[1] > box[1];
+        if ((c != n || l.name.isEmpty()) && (read(i, box).names || isInNamed(i))) return with;
         if (!twin && !l.name.isEmpty() && l.role.matches("Item|Switch|CheckBox|RadioButton|Tab|Edit") && lettered(l.name) && !Outline.weighty(l.name)
             && (l.parts.size() > 1 || !loose && n.width() * 2 > page[i].width())) return null;
         // All from the one before to the one after of its name: the words of its row are among them, on whichever side they stand.
@@ -151,17 +152,21 @@ final class Beside {
         return boxes.get(o);
     }
 
-    /** Whether the next thing beside `c` is only words or figures, such as an account or a price, and no row of its own. */
-    private boolean loose(int i, Node c, int j, int step, int[] around) {
-        while (j >= around[0] && j <= around[1] && (page[j] != page[i] || c.isInside(lines.get(j).node))) j += step;
-        if (j < around[0] || j > around[1]) return false;
-        boolean says = false;
-        int[] box = box(j, c);
-        for (int k = box[0]; k <= box[1]; k++) {
-            if (lines.get(k).node.isActionable() || isPage(lines.get(k).node)) return false;
-            says |= lines.get(k).name.codePoints().anyMatch(Character::isLetterOrDigit);
+    /** The last line, from `j` on, of what stands beside `c` and is only words or figures, such as an account or a price, and no row of its own. */
+    private int loose(int i, Node c, int j, int step, int[] around) {
+        int last = j - step;
+        while (j >= around[0] && j <= around[1]) {
+            if (page[j] != page[i] || c.isInside(lines.get(j).node)) { j += step; continue; }
+            boolean says = false;
+            int[] box = box(j, c);
+            for (int k = box[0]; k <= box[1]; k++) {
+                if (lines.get(k).node.isActionable() || isPage(lines.get(k).node)) return last;
+                says |= lines.get(k).name.codePoints().anyMatch(Character::isLetterOrDigit);
+            }
+            if (says) last = step < 0 ? box[0] : box[1];
+            j = step < 0 ? box[0] - 1 : box[1] + 1;
         }
-        return says;
+        return last;
     }
 
     private Text read(int i, int[] span) {
@@ -177,9 +182,9 @@ final class Beside {
             tells |= told;
             names |= told && !twin(j);
             for (String p : lines.get(j).parts) {
-                int clock = runs ? seconds(p) : -1;
-                if (clock >= 0) clocks.add(clock);
-                settled.add(clock >= 0 || isQuantity(j, p) ? "#" : p);
+                Integer clock = runs ? seconds(p) : null;
+                if (clock != null) clocks.add(clock);
+                settled.add(clock != null || isQuantity(j, p) ? "#" : p);
                 all.add(p);
             }
         }
@@ -191,21 +196,30 @@ final class Beside {
         return QUANTITY.matcher(part).matches() || COUNT.matcher(part).matches() && (isNamed(j - 1, QUANTITY_WORD, false) || isNamed(j - 1, LESS, true) && isNamed(j + 1, MORE, true));
     }
 
-    /** What a timer shows, or -1 when it is none. */
-    private static int seconds(String part) {
+    /** What a timer shows, below zero when it is over, or null when it is none. In its last minute it may show the seconds alone. */
+    private static Integer seconds(String part) {
         for (Pattern p : new Pattern[] { CLOCK, UNITS }) {
             Matcher m = p.matcher(part);
             if (part.length() > 40 || !m.matches()) continue;
             int all = 0;
             for (int g = 1; g <= 3; g++) all = all * 60 + (m.group(g) == null || m.group(g).length() > 4 ? 0 : Integer.parseInt(m.group(g)));
-            return all;
+            return "-−".indexOf(part.charAt(0)) < 0 ? all : -all;
         }
-        return -1;
+        return null;
     }
 
     private boolean isKey(int i) {
         Outline.Line l = lines.get(i);
         return l.node.isActionable() && !twin(i) && !Outline.weighty(l.name) && (l.name.codePointCount(0, l.name.length()) == 1 || KEY.matcher(l.name).matches() || Outline.isSign(l.name));
+    }
+
+    /** Whether a control stands in something that is pressed as a whole and has a name of its own, as the switch in a row of settings. */
+    private boolean isInNamed(int i) {
+        for (Node p = lines.get(i).node.parent; p != null && p != page[i]; p = p.parent) {
+            int at = boxes.get(p)[0];
+            if (lines.get(at).node == p && p.isActionable() && lettered(lines.get(at).name) && !twin(at)) return true;
+        }
+        return false;
     }
 
     private boolean isNamed(int j, Pattern name, boolean control) {
@@ -216,7 +230,7 @@ final class Beside {
     private boolean tells(int j) {
         Outline.Line l = lines.get(j);
         if (l.node.isActionable() || isPage(l.node)) return false;
-        for (String p : l.parts) if (lettered(p) && seconds(p) < 0 && !QUANTITY.matcher(p).matches() && !QUANTITY_WORD.matcher(p).matches()) return true;
+        for (String p : l.parts) if (lettered(p) && seconds(p) == null && !QUANTITY.matcher(p).matches() && !QUANTITY_WORD.matcher(p).matches()) return true;
         return false;
     }
 

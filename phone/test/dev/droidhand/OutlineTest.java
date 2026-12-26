@@ -371,7 +371,7 @@ public final class OutlineTest {
         String[][] changes = { { "Repeat", "Alex", "••1234", "••9876", "refused" }, { "Repeat", "Order 1234", "₹240", "₹75", "refused" }, { "Details", "Swiggy", "12 Dec", "9 Dec", "refused" },
             { "Pay", "Rent", "₹900", "₹9,000", "refused" }, { "ADD", "Milk", "500 ml", "200 ml", "refused" }, { "Edit", "Alarm", "07:00", "07:30", "refused" }, { "Call", "Asha", "98200 12345", "98200 12346", "refused" },
             { "Pause", "Eggs", "4m 33s", "4m 32s", "pressed" }, { "Pause", "Eggs", "1h 4m 33s", "1h 4m 32s", "pressed" }, { "Pause", "Eggs", "28 s", "27 s", "pressed" },
-            { "Pause", "Eggs", "04:33", "04:32", "pressed" }, { "Pause", "Eggs", "0 hours 4 minutes 33 seconds", "0 hours 4 minutes 32 seconds", "pressed" }, { "Pause", "Eggs", "04:33", "04:12", "refused" }, { "Pause", "Eggs", "10m 0s", "4m 33s", "refused" },
+            { "Pause", "Eggs", "04:33", "04:32", "pressed" }, { "Pause", "Eggs", "0 hours 4 minutes 33 seconds", "0 hours 4 minutes 32 seconds", "pressed" }, { "Stop", "Eggs", "1:00", "59", "pressed" }, { "Stop", "Eggs", "18", "17", "pressed" }, { "Stop", "Eggs", "0:01", "-0:01", "pressed" }, { "Stop", "Eggs", "18", "7", "refused" }, { "Pause", "Eggs", "04:33", "04:12", "refused" }, { "Pause", "Eggs", "10m 0s", "4m 33s", "refused" },
             { "Buy", "iPhone", "6S", "5S", "refused" }, { "ADD", "iPhone", "6S", "5S", "refused" }, { "Delete", "Eggs", "04:33", "04:32", "refused" }, { "+", "Eggs", "Qty: 1", "Qty: 2", "pressed" }, { "+", "Eggs", "Quantity 9", "Quantity 10", "pressed" } };
         for (String[] c : changes) for (int rows = 1; rows < 3; rows++) {
             Node list = rows == 1 ? shop(c[0], new String[] { c[1], c[2] }) : shop(c[0], new String[] { c[1], c[2] }, new String[] { "Something else", c[2] });
@@ -393,6 +393,23 @@ public final class OutlineTest {
         is("a timer without a name", "refused", press(bare, 19, () -> child(bare, 0, 0).text = "10m 0s"));
         Node same = shop("Remove", new String[] { "Milk" }, new String[] { "Milk" }, new String[] { "Milk" });
         is("one of several rows that say the same", "refused", press(same, 19, () -> same.children.remove(2)));
+
+        // The title above a row is of the row at most, and what happens in the rows below it is not.
+        Node group = shop("Switch", new String[] { "Dark theme", "Off" }, new String[] { "Screen timeout", "30 seconds" });
+        child(group, 1).children.remove(2);
+        child(group, 1).clickable = true;
+        Node heading = node(group, "TextView", 5, 0, 0, 1000, 10);
+        heading.text = "Appearance";
+        group.children.remove(heading);
+        group.children.add(0, heading);
+        is("the first row below a title", "pressed", press(group, 19, () -> child(group, 2, 1).text = "1 minute"));
+
+        // The row is pressed as a whole, and the switch in it by itself.
+        Node pressed = shop("Switch", new String[] { "Dark theme", "Off" }, new String[] { "Screen timeout", "30 seconds" });
+        for (Node row : pressed.children) row.clickable = true;
+        child(pressed, 1).children.remove(2);
+        is("a switch in a row that has a name", "pressed", press(pressed, 19, () -> { child(pressed, 1, 1).text = "1 minute"; move(pressed.children.get(0), 40); }));
+        is("the same row for another thing", "refused", press(pressed, 19, () -> child(pressed, 0, 0).text = "Lock screen"));
 
         // A list that goes to the side, in a row of one that goes down.
         for (boolean boxes : new boolean[] { true, false }) {
