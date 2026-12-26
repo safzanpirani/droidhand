@@ -684,6 +684,7 @@ final class Work {
         for (ActivityManager.RunningTaskInfo t : screen.tasks()) {
             if (!want.equals(String.valueOf(t.taskId))) continue;
             ComponentName top = t.topActivity == null ? t.baseActivity : t.topActivity;
+            if (top == null) break;
             if (top.getPackageName().equals(front)) return new JSONObject().put("detail", "");
             return open(top.getPackageName());
         }
@@ -1327,7 +1328,7 @@ final class Work {
     private boolean edit(String combo, AccessibilityNodeInfo field) throws Exception {
         String k = combo.replaceFirst("^(ctrl|control|cmd|command)\\+", "");
         if (k.equals(combo) || !k.matches("[acxv]")) return false;
-        AccessibilityNodeInfo f = field != null && field.refresh() ? field : cursor(null, SystemClock.uptimeMillis() - 700, 900);
+        AccessibilityNodeInfo f = field != null && Screen.refresh(field) ? field : cursor(null, SystemClock.uptimeMillis() - 700, 900);
         if (f == null) return false;
         pressed = f;
         if (k.equals("a")) {
@@ -1341,8 +1342,8 @@ final class Work {
 
     /** Return in a field does what the keyboard's own button says: search, go, next, a new line. */
     private void enter(AccessibilityNodeInfo field) throws Exception {
-        if (field != null && field.refresh() && !field.isFocused() && field.performAction(AccessibilityNodeInfo.ACTION_FOCUS)) { acted = true; focused(field, 400); }
-        AccessibilityNodeInfo f = field != null && field.refresh() ? field : screen.ui().findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        if (field != null && Screen.refresh(field) && !field.isFocused() && field.performAction(AccessibilityNodeInfo.ACTION_FOCUS)) { acted = true; focused(field, 400); }
+        AccessibilityNodeInfo f = field != null && Screen.refresh(field) ? field : screen.ui().findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
         checkInput();
         if (f != null && f.isEditable() && f.getActionList().contains(AccessibilityAction.ACTION_IME_ENTER)) {
             acted = true;
@@ -1414,7 +1415,7 @@ final class Work {
             return cursor(old, at, 2500);
         }
         AccessibilityNodeInfo chosen = pressed;
-        if (chosen != null && chosen.getExtras().containsKey("AccessibilityNodeInfo.chromeRole") && chosen.refresh()) return chosen;
+        if (chosen != null && chosen.getExtras().containsKey("AccessibilityNodeInfo.chromeRole") && Screen.refresh(chosen)) return chosen;
         // A search page takes a moment to put the cursor into its field, and what was pressed may have
         // been a picture of one.
         AccessibilityNodeInfo has = cursor(null, SystemClock.uptimeMillis() - 700, 2000);
@@ -1455,7 +1456,7 @@ final class Work {
 
     private static boolean focused(AccessibilityNodeInfo i, long ms) {
         for (long until = SystemClock.uptimeMillis() + ms; ; SystemClock.sleep(15)) {
-            if (i.refresh() && i.isFocused()) return true;
+            if (Screen.refresh(i) && i.isFocused()) return true;
             if (SystemClock.uptimeMillis() > until) return false;
         }
     }
@@ -1527,7 +1528,7 @@ final class Work {
         }
         if (f.isPassword()) throw new Refusal("not_delivered", "the password field cannot take text without the clipboard");
         if (replace) {
-            if (!f.refresh()) throw new Refusal("stale_token", "the field disappeared");
+            if (!Screen.refresh(f)) throw new Refusal("stale_token", "the field disappeared");
             old = content(f);
             if (old.equals(want)) return "";
             Bundle all = new Bundle();
@@ -1550,7 +1551,7 @@ final class Work {
     private static String became(AccessibilityNodeInfo f, String old, String want, long ms) {
         String now = old;
         for (long until = SystemClock.uptimeMillis() + ms; SystemClock.uptimeMillis() < until; SystemClock.sleep(15)) {
-            if (!f.refresh()) break;
+            if (!Screen.refresh(f)) break;
             now = content(f);
             if (now.equals(want) || (!now.equals(old) && SystemClock.uptimeMillis() > until - ms / 2)) break;
         }
@@ -1575,7 +1576,7 @@ final class Work {
         try {
             if (!f.performAction(AccessibilityNodeInfo.ACTION_PASTE)) {
                 checkInput();
-                if (!f.refresh() || !f.isFocused()) throw new Refusal("focus_not_verified", "the field lost the cursor");
+                if (!Screen.refresh(f) || !f.isFocused()) throw new Refusal("focus_not_verified", "the field lost the cursor");
                 input.key(KeyEvent.KEYCODE_PASTE, 0);
             }
             now = became(f, old, want, 1200);
@@ -1599,7 +1600,7 @@ final class Work {
         boolean upright = n.height() > n.width() * 1.5;
         double length = upright ? n.height() : n.width(), all = n.rangeMax - n.rangeMin, gain = 1;
         for (int i = 0; i < 5; i++) {
-            if (!info.refresh() || info.getRangeInfo() == null || all <= 0) break;
+            if (!Screen.refresh(info) || info.getRangeInfo() == null || all <= 0) break;
             double at = info.getRangeInfo().getCurrent(), off = (want - at) / all;
             if (Math.abs(off) <= .02) return "it is at " + Outline.number((float) at) + " now";
             double way = Math.max(-length * .9, Math.min(length * .9, off * length * gain));
@@ -1610,11 +1611,11 @@ final class Work {
             if (upright) input.drag(x, (int) (n.bottom - from), x, (int) (n.bottom - from - way), 250, false);
             else input.drag((int) (n.left + from), y, (int) (n.left + from + way), y, 250, false);
             SystemClock.sleep(200);
-            if (!info.refresh() || info.getRangeInfo() == null) break;
+            if (!Screen.refresh(info) || info.getRangeInfo() == null) break;
             double went = (info.getRangeInfo().getCurrent() - at) / all;
             if (Math.abs(went) > .01) gain = Math.max(.2, Math.min(5, Math.abs(way / length / went)));
         }
-        float now = info.refresh() && info.getRangeInfo() != null ? info.getRangeInfo().getCurrent() : Float.NaN;
+        float now = Screen.refresh(info) && info.getRangeInfo() != null ? info.getRangeInfo().getCurrent() : Float.NaN;
         return Float.isNaN(now) ? "dragged; it does not say where it is now" : "it is at " + Outline.number(now) + " now";
     }
 
@@ -1730,7 +1731,7 @@ final class Work {
             boolean took = info.performAction(AccessibilityAction.ACTION_SET_PROGRESS.getId(), b);
             float want = Math.max(n.rangeMin, Math.min(n.rangeMax, to)), near = (n.rangeMax - n.rangeMin) / 50;
             for (long until = SystemClock.uptimeMillis() + 500; took && SystemClock.uptimeMillis() < until; SystemClock.sleep(40)) {
-                if (info.refresh() && info.getRangeInfo() != null && Math.abs(info.getRangeInfo().getCurrent() - want) <= near) return "";
+                if (Screen.refresh(info) && info.getRangeInfo() != null && Math.abs(info.getRangeInfo().getCurrent() - want) <= near) return "";
             }
             return slide(line, want);
         }

@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -13,6 +14,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityNodeProvider;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -20,7 +22,11 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.ScrollView;
 import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /** Pages that behave as badly as real apps do. It saves nothing. */
 public final class Trials extends Activity {
@@ -39,18 +45,23 @@ public final class Trials extends Activity {
             case "Deaf box": deafBox(); break;
             case "Paste field": pasteField(); break;
             case "Camera": camera(); break;
+            case "Cart": cart(); break;
+            case "Form": form(); break;
+            case "Gaps": gaps(); break;
             default: list();
         }
     }
 
     private void menu() {
         LinearLayout all = column();
-        for (String page : new String[] { "Shop", "Drawn shop", "Search", "Late bar", "Order", "Deaf box", "Paste field", "Camera", "Long list" }) {
+        for (String page : new String[] { "Shop", "Drawn shop", "Search", "Late bar", "Order", "Deaf box", "Paste field", "Camera", "Long list", "Cart", "Form", "Gaps" }) {
             Button b = button(page);
             b.setOnClickListener(v -> startActivity(new Intent(this, Trials.class).putExtra("page", page)));
             all.addView(b);
         }
-        show(all);
+        ScrollView page = new ScrollView(this);
+        page.addView(all);
+        show(page);
     }
 
     // Three rows with the same button. Drawn, it is known to the finger only.
@@ -191,6 +202,83 @@ public final class Trials extends Activity {
 
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
         said.setText(results.length > 0 && results[0] == 0 ? "It was given" : "It was declined");
+    }
+
+    /** Rows whose boxes are used again: when one is removed, the next ones move up into the boxes that are there. */
+    private void cart() {
+        LinearLayout all = column();
+        all.addView(said = text("Nothing was removed"));
+        List<String> names = new ArrayList<>(List.of("Milk", "Bread", "Eggs", "Tea"));
+        TextView[] boxes = new TextView[names.size()];
+        Runnable fill = () -> {
+            for (int i = 0; i < boxes.length; i++) {
+                ((View) boxes[i].getParent()).setVisibility(i < names.size() ? View.VISIBLE : View.GONE);
+                if (i < names.size()) boxes[i].setText(names.get(i));
+            }
+        };
+        for (int i = 0; i < boxes.length; i++) {
+            int at = i;
+            LinearLayout row = new LinearLayout(this);
+            Button b = button("Remove");
+            b.setOnClickListener(v -> { said.append("; " + names.remove(at)); fill.run(); });
+            row.addView(boxes[i] = text(""), new LinearLayout.LayoutParams(0, -2, 1));
+            row.addView(b);
+            all.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
+        fill.run();
+        show(all);
+    }
+
+    private void form() {
+        LinearLayout all = column();
+        EditText to = new EditText(this), amount = new EditText(this);
+        to.setHint("To");
+        amount.setHint("Amount");
+        Button send = button("Submit");
+        send.setOnClickListener(v -> said.setText("Submitted " + amount.getText() + " to " + to.getText()));
+        for (View v : new View[] { to, amount, send, said = text("Not submitted") }) all.addView(v);
+        show(all);
+    }
+
+    /** After a press it names a part that is gone when it is asked for, as a timer does at the moment it is stopped. */
+    private void gaps() {
+        LinearLayout all = column();
+        Button stop = button("Stop");
+        stop.setOnClickListener(v -> {
+            said.setText("It was stopped");
+            all.addView(new Gap(this), new LinearLayout.LayoutParams(-1, dp(80)));
+        });
+        all.addView(stop);
+        all.addView(said = text("It runs"));
+        show(all);
+    }
+
+    private static final class Gap extends View {
+        Gap(Context c) { super(c); }
+
+        @Override public AccessibilityNodeProvider getAccessibilityNodeProvider() {
+            return new AccessibilityNodeProvider() {
+                @Override public AccessibilityNodeInfo createAccessibilityNodeInfo(int id) {
+                    if (id == 1) return null;
+                    AccessibilityNodeInfo info = id == HOST_VIEW_ID ? new AccessibilityNodeInfo(Gap.this) : new AccessibilityNodeInfo(Gap.this, id);
+                    if (id == HOST_VIEW_ID) {
+                        onInitializeAccessibilityNodeInfo(info);
+                        for (int part = 1; part < 3; part++) info.addChild(Gap.this, part);
+                        return info;
+                    }
+                    Rect r = new Rect();
+                    getGlobalVisibleRect(r);
+                    info.setParent(Gap.this);
+                    info.setPackageName(getContext().getPackageName());
+                    info.setClassName("android.widget.TextView");
+                    info.setText("What is left");
+                    info.setBoundsInScreen(r);
+                    info.setVisibleToUser(true);
+                    info.setEnabled(true);
+                    return info;
+                }
+            };
+        }
     }
 
     private void list() {

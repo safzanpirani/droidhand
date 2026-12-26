@@ -25,6 +25,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * What is on the phone's screen. Android lets one process at a time hold a UiAutomation, and an
@@ -272,7 +273,7 @@ final class Screen {
                 if (!p.title.isEmpty()) v.behind.add(p.title);
                 continue;
             }
-            AccessibilityNodeInfo root = w.getRoot(PREFETCH);
+            AccessibilityNodeInfo root = got(() -> w.getRoot(PREFETCH), () -> w.getRoot(0));
             if (root == null) continue;
             p.app = String.valueOf(root.getPackageName());
             if (only != null && !only.test(p.app)) {
@@ -410,11 +411,32 @@ final class Screen {
         if (n.web && !n.visible && !whole) for (Node up = parent; up != null && up.web; up = up.parent) level++;
         boolean inside = n.visible || n.web && (whole || !i.getExtras().getBoolean("AccessibilityNodeInfo.offscreen") || level <= 8 && i.getChildCount() <= 6);
         if (!n.password && depth < 200 && inside) for (int c = 0, count = i.getChildCount(); c < count; c++) {
-            AccessibilityNodeInfo child = i.getChild(c, MORE);
+            int at = c;
+            AccessibilityNodeInfo child = got(() -> i.getChild(at, MORE), () -> i.getChild(at, 0));
             if (child != null) n.children.add(node(child, n, pane, depth + 1));
         }
         return n;
     }
+
+    /**
+     * A part of a page can go while Android hands it over, such as the time of a timer that was just
+     * stopped. A build of Android for testers then stumbles over the gap itself. What was asked for is
+     * asked for once more without the things around it, and the page is read again.
+     */
+    private AccessibilityNodeInfo got(Supplier<AccessibilityNodeInfo> withMore, Supplier<AccessibilityNodeInfo> alone) {
+        try { return withMore.get(); } catch (NullPointerException gap) {
+            synchronized (change) { lastEvent = SystemClock.uptimeMillis(); }
+            return orGone(alone, null);
+        }
+    }
+
+    /** What Android says of a control, or `gone` when it stumbles over one that is not there any more. */
+    private static <T> T orGone(Supplier<T> ask, T gone) {
+        try { return ask.get(); } catch (NullPointerException e) { return gone; }
+    }
+
+    /** Asks for a control anew. False when it is not there any more. */
+    static boolean refresh(AccessibilityNodeInfo i) { return orGone(i::refresh, false); }
 
     boolean sliding() { return SystemClock.uptimeMillis() < sliding; }
     void slides() { sliding = SystemClock.uptimeMillis() + 450; }
@@ -425,7 +447,7 @@ final class Screen {
         Rect r = new Rect();
         for (int look = 0; look < (n.web || SystemClock.uptimeMillis() < sliding ? 2 : 1); look++) {
             if (look > 0) SystemClock.sleep(100);
-            if (!i.refresh()) return false;
+            if (!refresh(i)) return false;
             i.getBoundsInScreen(r);
             if (Math.abs(r.left - n.left) > 2 || Math.abs(r.top - n.top) > 2 || Math.abs(r.right - n.right) > 2 || Math.abs(r.bottom - n.bottom) > 2) return false;
         }
@@ -449,7 +471,7 @@ final class Screen {
     String front() {
         for (AccessibilityWindowInfo w : ui.getWindows()) {
             if (w.isFocused() && w.getType() != AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
-                AccessibilityNodeInfo root = w.getRoot(0);
+                AccessibilityNodeInfo root = orGone(() -> w.getRoot(0), null);
                 if (root != null) return String.valueOf(root.getPackageName());
             }
         }

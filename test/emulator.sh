@@ -119,6 +119,18 @@ says "a press that was not heard is told" "$said" '"code":"not_taken"'
 says "and not repeated" "$said" 'Pressed 1 times'
 says "the caller presses again" "$(batch "$(press 'Wake me')")" '^."id":1,"ok":true.*Pressed 2 times'
 
+echo "# rows that change after they were listed"
+number() { call '{"method":"observe"}' | grep -oE "\[[^]]*\] Button [^ ]*$1" | sed -n "$2s/^.\([^]]*\)].*/\1/p"; }
+by_number() { echo "{\"step\":\"act\",\"target\":{\"by\":\"token\",\"token\":\"$1\"},\"kind\":{\"action\":\"invoke\"}}"; }
+batch "$(trial Cart)" >/dev/null
+milk=$(number Remove 1) bread=$(number Remove 2)
+said=$(batch "$(by_number "$milk"),$(by_number "$bread")")
+says "a number does not follow its box to the next row" "$said" '"code":"stale_token"'
+says "the first was removed, and nothing else" "$said" 'Nothing was removed; Milk.. '
+says "the row can be named" "$(batch "$(press Remove ',"within":"Bread"')")" 'Nothing was removed; Milk; Bread.. '
+said=$(batch "$(trial Gaps),$(press Stop)")
+says "a part that is gone when it is asked for" "$said" '^."id":1,"ok":true.*It was stopped.*What is left'
+
 echo "# the clipboard"
 clip='"target":{"by":"locator","name":"clipboard"}'
 said=$(batch "{\"step\":\"act\",$clip,\"kind\":{\"action\":\"set_value\",\"value\":\"mine\"}},$(trial 'Paste field'),{\"step\":\"act\",\"target\":{\"by\":\"locator\",\"name\":\"Greeting\"},\"kind\":{\"action\":\"type_text\",\"text\":\"Grüße 🙂\"}},{\"step\":\"read\",$clip}")
