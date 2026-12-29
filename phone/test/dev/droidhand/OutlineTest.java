@@ -873,6 +873,12 @@ public final class OutlineTest {
         pages.rows = 1;
         pages.columns = 4;
         is("pages side by side of which one shows", "List (1 rows, more to the right)", Outline.of(pages).get(0).says());
+        Node turning = box(0, 0, 1000, 2000), page = box(0, 0, 1000, 2000);
+        turning.className = "androidx.recyclerview.widget.RecyclerView";
+        turning.children.add(page);
+        is("a list whose one row fills it is a pager", "true", String.valueOf(turning.isPager()));
+        page.bottom = 300;
+        is("a list with one row is none", "false", String.valueOf(turning.isPager()));
         Node rows = box(0, 0, 1000, 400);
         rows.scrollable = rows.moreAfter = true;
         for (int i = 0; i < 4; i++) { Node c = box(0, i * 100, 1000, i * 100 + 100); c.clickable = true; c.text = "Row " + i; rows.children.add(c); c.parent = rows; }

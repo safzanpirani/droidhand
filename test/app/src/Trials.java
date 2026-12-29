@@ -50,6 +50,7 @@ public final class Trials extends Activity {
             case "Gaps": gaps(); break;
             case "Files": files(); break;
             case "Chips": chips(); break;
+            case "Pager": pager(); break;
             case "Opened": opened(); break;
             default: list();
         }
@@ -104,6 +105,30 @@ public final class Trials extends Activity {
     }
 
     /** Pages side by side, which call themselves something that scrolls. */
+    private void pager() {
+        String[] pages = { "First page", "Second page", "Third page" };
+        int[] at = { 0 };
+        said = text(pages[0]);
+        android.widget.FrameLayout pager = new android.widget.FrameLayout(this) {
+            @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(info);
+                info.setClassName("androidx.viewpager.widget.ViewPager");
+                info.setScrollable(true);
+                if (at[0] < 2) info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD);
+                if (at[0] > 0) info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD);
+            }
+            @Override public boolean performAccessibilityAction(int action, Bundle args) {
+                int to = at[0] + (action == android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD ? 1 : action == android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD ? -1 : 0);
+                if (to == at[0] || to < 0 || to > 2) return super.performAccessibilityAction(action, args);
+                said.setText(pages[at[0] = to]);
+                return true;
+            }
+        };
+        pager.setContentDescription("Pages");
+        pager.addView(said);
+        setContentView(pager, new android.view.ViewGroup.LayoutParams(-1, -1));
+    }
+
     private void opened() {
         android.os.SystemClock.sleep(1200);
         LinearLayout all = column();

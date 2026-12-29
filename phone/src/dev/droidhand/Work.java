@@ -1773,11 +1773,14 @@ final class Work {
     private static Node mainList(Screen.View v) { return mainList(v, true, true); }
 
     /** The one that can still go `down` or `up`, if there is one. */
-    private static Node mainList(Screen.View v, boolean down, boolean up) {
+    private static Node mainList(Screen.View v, boolean down, boolean up) { return mainList(v, down, up, false); }
+
+    /** `aside`: also what turns to the side. */
+    private static Node mainList(Screen.View v, boolean down, boolean up, boolean aside) {
         Node best = null;
         for (Screen.Pane p : v.panes) {
             for (Node n : p.nodes) {
-                if (!n.scrollable || !n.visible || n.editable || n.height() < v.height / 8) continue;
+                if (!n.scrollable || !n.visible || n.editable || n.height() < v.height / 8 || !aside && (n.isPager() || n.isSideways())) continue;
                 // Of two lists of a similar size the inner one moves its rows; the outer one turns pages.
                 // A list that lies whole in a page that scrolls calls itself a list too, and cannot go anywhere.
                 boolean goes = down && n.moreAfter || up && n.moreBefore, went = best != null && (down && best.moreAfter || up && best.moreBefore);
@@ -1817,7 +1820,7 @@ final class Work {
             n = line == null ? null : line.node;
             if (p != null) for (Screen.Pane pane : current().panes) for (Node o : pane.nodes) if (o.scrollable && o.contains(p[0], p[1])) n = o;
             for (Node up = n; up != null; up = up.parent) if (up.scrollable) { n = up; break; }
-        } else n = mainList(current(), dy < 0 || dx > 0, dy > 0 || dx < 0);
+        } else n = mainList(current(), dy < 0 || dx > 0, dy > 0 || dx < 0, dx != 0);
         int left = 0, top = 0, right = view.width, bottom = view.height;
         if (n != null) { left = Math.max(0, n.left); top = Math.max(0, n.top); right = Math.min(right, n.right); bottom = Math.min(bottom, n.bottom); }
         boolean ends = n != null && (n.moreAfter || n.moreBefore);

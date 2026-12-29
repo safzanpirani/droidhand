@@ -55,6 +55,16 @@ final class Node {
     boolean isSlider() { return (className.endsWith("SeekBar") || className.endsWith("RatingBar") || className.endsWith("Slider")); }
     boolean isActionable() { return clickable || longClickable || checkable || editable || isSlider(); }
     boolean contains(int x, int y) { return x >= left && x < right && y >= top && y < bottom; }
+    /** Whether turning it brings another page of the app, as its tabs do. That is no way to look for something further down. */
+    boolean isPager() {
+        if (className.endsWith("ViewPager") || className.endsWith("ViewPager2")) return true;
+        // The newer kind of pager holds a list of rows of which each fills all of it.
+        if (!className.endsWith("RecyclerView")) return false;
+        int shown = 0;
+        for (Node c : children) if (c.visible) { shown++; if (c.width() < width() * .95 || c.height() < height() * .95) return false; }
+        return shown == 1;
+    }
+
     /** Whether a list goes on to the side: all it shows stands in one row. A row of categories, for example. */
     boolean isSideways() {
         if (className.endsWith("HorizontalScrollView") || rows == 1 && columns > 1) return true;

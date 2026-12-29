@@ -132,6 +132,9 @@ says "a row by the words it shows, past a file with a longer name" "$(batch "$(t
 
 said=$(batch "$(trial Chips),$(press Clothes),{\"step\":\"read\",\"text\":\"to pay back\"}")
 says "a button in a row that goes on to the side" "$said" 'Chosen: Clothes'
+said=$(batch "$(trial Pager),$(press 'Nothing like it')")
+says "a search does not turn the app's pages" "$said" '"code":"not_found".*First page'
+
 echo "# rows that change after they were listed"
 number() { call '{"method":"observe"}' | grep -oE "\[[^]]*\] Button [^ ]*$1" | sed -n "$2s/^.\([^]]*\)].*/\1/p"; }
 by_number() { echo "{\"step\":\"act\",\"target\":{\"by\":\"token\",\"token\":\"$1\"},\"kind\":{\"action\":\"invoke\"}}"; }
