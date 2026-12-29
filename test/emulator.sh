@@ -132,6 +132,9 @@ says "a row by the words it shows, past a file with a longer name" "$(batch "$(t
 
 said=$(batch "$(trial Chips),$(press Clothes),{\"step\":\"read\",\"text\":\"to pay back\"}")
 says "a button in a row that goes on to the side" "$said" 'Chosen: Clothes'
+says "the lines of a long text that have a word, also far down" "$said" '"read":"Text, 2 lines with it:.n  Entry 60.*Entry 120'
+says "a cut text says so" "$said" 'more characters; read this control'
+
 said=$(batch "$(trial Pager),$(press 'Nothing like it')")
 says "a search does not turn the app's pages" "$said" '"code":"not_found".*First page'
 

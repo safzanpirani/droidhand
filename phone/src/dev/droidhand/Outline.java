@@ -272,7 +272,7 @@ final class Outline {
             used += p.length() + 2;
         }
         if (used + 1 >= max) return false;
-        parts.add(s.length() + used > max ? s.substring(0, Character.isHighSurrogate(s.charAt(max - used - 1)) ? max - used - 1 : max - used) + "…" : s);
+        parts.add(s.length() + used > max ? s.substring(0, Character.isHighSurrogate(s.charAt(max - used - 1)) ? max - used - 1 : max - used) + more(max == MAX_TEXT ? s.length() - max + used : 0) : s);
         return true;
     }
 
@@ -344,7 +344,18 @@ final class Outline {
     }
 
     static String number(float f) { return f == Math.rint(f) ? String.valueOf((long) f) : String.format(Locale.ROOT, "%.2f", f); }
-    private static String cut(String s, int max) { return s.length() <= max ? s : s.substring(0, Character.isHighSurrogate(s.charAt(max - 1)) ? max - 1 : max) + "…"; }
+    private static String cut(String s, int max) { return s.length() <= max ? s : s.substring(0, Character.isHighSurrogate(s.charAt(max - 1)) ? max - 1 : max) + more(s.length() - max); }
+
+    /** Says that a text was cut, and how to get the rest. */
+    private static String more(int left) { return left == 0 ? "…" : "… (" + left + " more characters; read this control for all of it, or read a word for the lines with it)"; }
+
+    /** The lines of a long text that have these words, or null when it is no text of many lines. */
+    static List<String> linesWith(String text, String words) {
+        if (text.length() <= 200 || text.indexOf('\n') < 0) return null;
+        List<String> out = new ArrayList<>();
+        for (String row : text.split("\n")) if (clean(row).toLowerCase(Locale.ROOT).contains(words)) out.add(clean(row));
+        return out;
+    }
 
     private static String states(Node n, Node look) {
         List<String> s = new ArrayList<>();

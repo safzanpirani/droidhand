@@ -40,7 +40,7 @@ between. Not sure of the names? `{"method":"observe"}` first, then one batch.
 | wait for a text | `{"step":"wait","condition":{"kind":"text_present","text":"Total"}}` |
 | wait for one of several | `"condition":{"kind":"text_present","any":["Total","not available"]}`; `matched` says which |
 | wait until it is gone | `"condition":{"kind":"text_gone","text":"Loading"}` |
-| bring values back | `{"step":"read","text":"Storage"}`, `{"step":"read","count":5}` for the first rows of a list |
+| bring values back | `{"step":"read","text":"Storage"}`, `{"step":"read","count":5}` for the first rows of a list. In a long text, such as an open file, a word brings the lines that have it, also those out of sight |
 | carry a value on | `{"step":"read","text":"Total","as":"sum"}`, later `"text":"{sum}"`; the receipt says what was carried on |
 | check | `{"step":"expect","text":"Bluetooth"}`, with a target for one control: `"text":"on"` |
 

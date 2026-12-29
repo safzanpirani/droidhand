@@ -531,6 +531,13 @@ final class Work {
                 else if (l.depth <= depth) break;
             }
             within.add(l);
+            List<String> rows = words.isEmpty() || !name.isEmpty() || l.node.password ? null : Outline.linesWith(l.node.text, words);
+            if (rows != null && !rows.isEmpty()) {
+                // A whole file can be one control. Only its lines were asked for.
+                out.append(l.role).append(l.node.id.isEmpty() ? "" : " #" + l.node.id).append(", ").append(rows.size()).append(rows.size() == 1 ? " line with it:\n" : " lines with it:\n");
+                for (String row : rows) out.append("  ").append(row).append('\n');
+                continue;
+            }
             if (!words.isEmpty() && !l.says().toLowerCase(Locale.ROOT).contains(words)) continue;
             for (int i = Math.max(0, depth); i < l.depth; i++) out.append("  ");
             // A line is cut where it gets long; one that was asked for is given whole.
