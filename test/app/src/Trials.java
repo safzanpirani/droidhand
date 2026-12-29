@@ -48,13 +48,15 @@ public final class Trials extends Activity {
             case "Cart": cart(); break;
             case "Form": form(); break;
             case "Gaps": gaps(); break;
+            case "Files": files(); break;
+            case "Opened": opened(); break;
             default: list();
         }
     }
 
     private void menu() {
         LinearLayout all = column();
-        for (String page : new String[] { "Shop", "Drawn shop", "Search", "Late bar", "Order", "Deaf box", "Paste field", "Camera", "Long list", "Cart", "Form", "Gaps" }) {
+        for (String page : new String[] { "Shop", "Drawn shop", "Search", "Late bar", "Order", "Deaf box", "Paste field", "Camera", "Long list", "Cart", "Form", "Gaps", "Chips", "Pager", "Files" }) {
             Button b = button(page);
             b.setOnClickListener(v -> startActivity(new Intent(this, Trials.class).putExtra("page", page)));
             all.addView(b);
@@ -62,6 +64,31 @@ public final class Trials extends Activity {
         ScrollView page = new ScrollView(this);
         page.addView(all);
         show(page);
+    }
+
+    /** Many rows, each told to a screen reader as one sentence around the words it shows. A row opens a page that is slow to come. */
+    private void files() {
+        LinearLayout all = column();
+        for (int i = 1; i <= 90; i++) {
+            String name = i == 2 ? "copy_of_note_9.txt" : "note_" + i + ".txt";
+            LinearLayout row = column();
+            row.setPadding(dp(8), dp(16), dp(8), dp(16));
+            row.addView(text(name));
+            row.addView(text("12/29/2026"));
+            row.setContentDescription("File " + name + " 12/29/2026");
+            row.setOnClickListener(v -> startActivity(new Intent(this, Trials.class).putExtra("page", "Opened").putExtra("name", name)));
+            all.addView(row);
+        }
+        ScrollView page = new ScrollView(this);
+        page.addView(all);
+        show(page);
+    }
+
+    private void opened() {
+        android.os.SystemClock.sleep(1200);
+        LinearLayout all = column();
+        all.addView(text("This is " + getIntent().getStringExtra("name")));
+        show(all);
     }
 
     // Three rows with the same button. Drawn, it is known to the finger only.

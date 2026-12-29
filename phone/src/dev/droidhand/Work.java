@@ -773,6 +773,8 @@ final class Work {
             untouched = false;
             return new JSONObject().put("detail", detail);
         }
+        // Looking for the control may have taken seconds of scrolling. What the app has to answer is the press after it.
+        at = Math.max(at, input.began());
         boolean changed = rested || rest(at, before);
         if (!changed && !rested && action.matches("invoke|click")) {
             // Some pages take their time to appear, such as the list of apps to share with.

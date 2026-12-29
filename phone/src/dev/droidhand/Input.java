@@ -31,6 +31,7 @@ final class Input {
 
     private final UiAutomation ui;
     private boolean sent;
+    private long began;
 
     Input(UiAutomation ui) { this.ui = ui; }
 
@@ -52,6 +53,9 @@ final class Input {
     /** Whether anything has gone to the phone, for the receipt of a step that failed. */
     boolean sent() { return sent; }
 
+    /** When the last touch or key began. */
+    long began() { return began; }
+
     private void motion(long down, long at, int action, float x, float y) throws Refusal {
         MotionEvent.PointerProperties[] who = { new MotionEvent.PointerProperties() };
         who[0].id = 0;
@@ -63,6 +67,7 @@ final class Input {
         where[0].size = 1;
         MotionEvent e = MotionEvent.obtain(down, at, action, 1, who, where, 0, 0, 1, 1, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
         // Only the lift waits for the app, so that a slow app does not stretch the touch.
+        if (action == MotionEvent.ACTION_DOWN) began = SystemClock.uptimeMillis();
         boolean ok = give(e, action == MotionEvent.ACTION_UP);
         e.recycle();
         if (!ok) throw new Refusal("not_delivered", "Android did not take the touch", "the screen may be off, or the app refuses touches from tools", sent);
@@ -107,7 +112,7 @@ final class Input {
     }
 
     void key(int code, int meta) throws Refusal {
-        long now = SystemClock.uptimeMillis();
+        long now = began = SystemClock.uptimeMillis();
         for (int action : new int[] { KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP }) {
             KeyEvent e = new KeyEvent(now, SystemClock.uptimeMillis(), action, code, 0, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD);
             // A key that waits for a slow app before it is let go would repeat itself.
@@ -148,7 +153,7 @@ final class Input {
 
     void send(KeyEvent[] events) throws Refusal {
         for (KeyEvent e : events) {
-            long now = SystemClock.uptimeMillis();
+            long now = began = SystemClock.uptimeMillis();
             KeyEvent stamped = KeyEvent.changeTimeRepeat(e, now, 0);
             if (!give(stamped, e.getAction() == KeyEvent.ACTION_UP)) throw new Refusal("not_delivered", "Android did not take the keys", null, sent);
             sent = true;

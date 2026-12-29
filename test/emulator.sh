@@ -119,6 +119,8 @@ says "a press that was not heard is told" "$said" '"code":"not_taken"'
 says "and not repeated" "$said" 'Pressed 1 times'
 says "the caller presses again" "$(batch "$(press 'Wake me')")" '^."id":1,"ok":true.*Pressed 2 times'
 
+echo "# a long way down"
+says "a page that comes late, after a long search" "$(batch "$(trial Files),$(press 'File note_80.txt 12/29/2026')")" 'compact_text.*This is note_80'
 echo "# rows that change after they were listed"
 number() { call '{"method":"observe"}' | grep -oE "\[[^]]*\] Button [^ ]*$1" | sed -n "$2s/^.\([^]]*\)].*/\1/p"; }
 by_number() { echo "{\"step\":\"act\",\"target\":{\"by\":\"token\",\"token\":\"$1\"},\"kind\":{\"action\":\"invoke\"}}"; }
