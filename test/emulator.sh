@@ -83,6 +83,9 @@ settings='{"step":"launch","path":"android.settings.SETTINGS"}'
 said=$(batch "$settings,$(press 'Security & privacy'),$(press 'More security & privacy')")
 says "Security & privacy is a page and no question" "$said" '"title":"More security'
 says "a page opened by its name is not left to look for a row further down" "$(batch "{\"step\":\"launch\",\"path\":\"android.settings.SOUND_SETTINGS\"},$(press 'Dial pad tones'),$(press 'Dial pad tones')")" '"package":"com.android.settings"'
+says "a request without steps shows the screen" "$(call "{\"method\":\"batch\"$told,\"observe\":true}")" '"ok":true.*"compact_text"'
+says "a web address that begins like a package" "$(batch '{"step":"launch","path":"android.example.com"}')" ! 'no app with the package'
+says "a web address does not open an app that has its words" "$(batch '{"step":"launch","path":"trials.example"}')" ! '"package":"example.trials"'
 says "a package that has no page is no web address" "$(batch '{"step":"launch","path":"com.android.permissioncontroller"}')" '"code":"not_found".*"sent":false'
 
 echo "# steps that fail"
@@ -139,6 +142,8 @@ said=$(batch "$(trial Pager),$(press 'Nothing like it')")
 says "a search does not turn the app's pages" "$said" '"code":"not_found".*First page'
 
 says "a question that came up is told, also when nobody asked for the screen" "$(call "{\"method\":\"batch\"$told,\"steps\":[$(trial Asks),$(press 'Keep it')]}")" 'a dialog is open now: .*Disclaimer.*(Fine|FINE)'
+
+says "also when the page had come to rest before the press" "$(call "{\"method\":\"batch\"$told,\"steps\":[$(trial Asks),$pause,$(press 'Keep it')]}")" 'a dialog is open now: .*Disclaimer'
 
 says "a button that is enabled a moment later" "$(batch "$(trial Asks),$(press 'Wake it'),$(press 'Wakes late')")" 'compact_text.*Woken'
 says "one that stays disabled is refused" "$(batch "$(trial Asks),$(press 'Wakes late')")" '"code":"disabled"'

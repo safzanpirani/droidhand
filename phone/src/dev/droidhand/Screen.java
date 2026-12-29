@@ -487,12 +487,21 @@ final class Screen {
         return t.isEmpty() ? null : t.get(0).topActivity;
     }
 
-    /** While focus moves, the window and the activity may disagree. Trust either warning. */
+    /** Whether Android's own question about a permission is in front. */
     boolean asking() {
         ComponentName top = top();
-        if (top != null && Guard.securityPage(top.getClassName())) return false;
-        if (Guard.permissionController(front(), permissions)) return true;
-        return top != null && (Guard.permissionController(top.getPackageName(), permissions) || top.getClassName().contains("GrantPermissions"));
+        return Guard.asks(front(), top == null ? "" : top.getPackageName(), top == null ? "" : top.getClassName(), permissions, this::question);
+    }
+
+    /** Whether some window has the words of a question about a permission. */
+    private boolean question() {
+        for (AccessibilityWindowInfo w : ui.getWindows()) {
+            if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+            AccessibilityNodeInfo root = orGone(() -> w.getRoot(0), null);
+            if (root != null && Guard.permissionController(String.valueOf(root.getPackageName()), permissions)
+                && !root.findAccessibilityNodeInfosByViewId("com.android.permissioncontroller:id/permission_message").isEmpty()) return true;
+        }
+        return false;
     }
 
     /** Whether the task in front is one that this app began; a page of another app may be on top of it. */

@@ -99,8 +99,7 @@ final class Outline {
             if (words.size() <= MAX_PARTS) for (Node w : words) for (String s : ownNames(w)) {
                 // "Off" beside a switch that is off.
                 if (toggle != null && s.matches("(?i)on|off")) continue;
-                add(parts, s, MAX_NAME);
-                if (!parts.contains(clean(s))) within.add(clean(s));
+                if (add(parts, s, MAX_NAME) && !parts.contains(clean(s)) && !weighty(clean(s))) within.add(clean(s));
             }
             boolean bare = parts.isEmpty();
             boolean page = words.size() > MAX_PARTS;
@@ -468,7 +467,8 @@ final class Outline {
         return false;
     }
 
-    private static String letters(String s) { return s.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", ""); }
+    /** The words alone, without the commas and stops between them. "1.5" is not "15", "a_b" not "ab" and "Zoom +" not "Zoom -". */
+    private static String plain(String s) { return s.toLowerCase(Locale.ROOT).replaceAll("[\\s,;·•|]+|[.:…]+(?=\\s|$)", " ").replaceAll(" +", " ").trim(); }
 
     /** Whether `want` stands in a text as words of their own. */
     static boolean hasWords(String text, String want) {
@@ -517,9 +517,9 @@ final class Outline {
         // The name as a listing shows it, with its kind before it.
         for (Line l : lines) if (l.label().toLowerCase(Locale.ROOT).equals(want)) found.add(l);
         if (!found.isEmpty()) return found;
-        // The same letters and digits, set with other commas and spaces: "Folder Notes, 1 May" for "Folder Notes 1 May".
-        String letters = letters(want);
-        if (letters.length() > 3) for (Line l : lines) if (!weighty(l.name) && letters(l.name).equals(letters)) found.add(l);
+        // The same words, set with other commas and spaces: "Folder Notes, 1 May" for "Folder Notes 1 May".
+        String plain = plain(want);
+        if (plain.length() > 3) for (Line l : lines) if (!weighty(l.name) && plain(l.name).equals(plain)) found.add(l);
         if (!found.isEmpty()) return found;
         // The one list or page there is.
         if (want.matches("list|web")) for (Line l : lines) if (l.role.equalsIgnoreCase(want)) found.add(l);
@@ -572,7 +572,8 @@ final class Outline {
     static Line nearly(List<Line> lines, String name) {
         String want = clean(name).toLowerCase(Locale.ROOT);
         if (want.length() < 3) return null;
-        java.util.regex.Pattern words = java.util.regex.Pattern.compile("^" + java.util.regex.Pattern.quote(want) + "(?![\\p{L}\\p{N}])");
+        // "plan.txt.bak" is another file than "plan.txt".
+        java.util.regex.Pattern words = java.util.regex.Pattern.compile("^" + java.util.regex.Pattern.quote(want) + "(?![\\p{L}\\p{N}])" + (want.matches(".*\\.\\p{L}[\\p{L}\\p{N}]*") ? "(?!\\.[\\p{L}\\p{N}])" : ""));
         Line one = null;
         for (Line l : lines) {
             if (!l.node.isActionable() || !words.matcher(l.name.toLowerCase(Locale.ROOT)).find()) continue;

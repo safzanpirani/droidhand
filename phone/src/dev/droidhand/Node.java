@@ -60,6 +60,8 @@ final class Node {
         if (className.endsWith("ViewPager") || className.endsWith("ViewPager2")) return true;
         // The newer kind of pager holds a list of rows of which each fills all of it.
         if (!className.endsWith("RecyclerView")) return false;
+        // Rows one below the other are a list, also where one long row fills it, unless a pager holds them.
+        if (rows > 1 && columns <= 1) return parent != null && parent.className.endsWith("ViewPager");
         int shown = 0;
         for (Node c : children) if (c.visible) { shown++; if (c.width() < width() * .95 || c.height() < height() * .95) return false; }
         return shown == 1;
@@ -68,6 +70,7 @@ final class Node {
     /** Whether a list goes on to the side: all it shows stands in one row. A row of categories, for example. */
     boolean isSideways() {
         if (className.endsWith("HorizontalScrollView") || rows == 1 && columns > 1) return true;
+        if (rows > 1) return false;
         Node box = this;
         while (box.children.size() == 1) box = box.children.get(0);
         Node last = null;

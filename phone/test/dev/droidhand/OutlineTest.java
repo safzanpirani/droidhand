@@ -204,12 +204,20 @@ public final class OutlineTest {
         is("a permission dialog takes over", "permission_dialog", refusal(() -> Guard.screen(false, true)));
         is("a permission controller is recognized without an activity name", "true", String.valueOf(Guard.permissionController("system.permissioncontroller", "")));
         is("the system can name another permission package", "true", String.valueOf(Guard.permissionController("system.dialogs", "system.dialogs")));
-        List<String> apps = List.of("com.android.calendar", "com.simplemobiletools.calendar.pro", "com.simplemobiletools.gallery.pro", "com.arduia.expense");
+        java.util.Map<String, List<String>> apps = java.util.Map.of("Calendar", List.of("com.android.calendar", "com.simplemobiletools.calendar.pro"), "Gallery", List.of("com.simplemobiletools.gallery.pro"), "Pro Expense", List.of("com.arduia.expense"),
+            "Notes", List.of("org.example.notes"), "Automation", List.of("com.example.android.automation"));
         is("an app is found by the full name that only its package has", "com.simplemobiletools.calendar.pro", String.valueOf(AppNames.byPackage(apps, "Simple Calendar Pro")));
-        is("not by a name that several packages have", "null", String.valueOf(AppNames.byPackage(apps, "Simple Pro")));
+        is("not by a name that several packages have", "null", String.valueOf(AppNames.byPackage(java.util.Map.of("Simple", List.of("com.simple.calendar.pro", "com.simple.gallery.pro")), "Simple Pro")));
+        is("nor an app that is called something else", "null", String.valueOf(AppNames.byPackage(apps, "Android Auto")));
+        is("nor an app for a web address", "null", String.valueOf(AppNames.byPackage(apps, "notes.org")));
+        is("a web address can begin like a package", "false", String.valueOf(AppNames.isPackage("android.example.com")));
         is("a package is no web address", "true false false", AppNames.isPackage("com.android.permissioncontroller") + " " + AppNames.isPackage("en.wikipedia.org") + " " + AppNames.isPackage("example.com"));
         is("nor by one word", "null", String.valueOf(AppNames.byPackage(apps, "expense")));
-        is("the page Security & privacy asks for nothing", "true false", Guard.securityPage("com.android.permissioncontroller.safetycenter.ui.SafetyCenterActivity") + " " + Guard.securityPage("com.android.permissioncontroller.permission.ui.GrantPermissionsActivity"));
+        String asks = "com.android.permissioncontroller", security = asks + ".safetycenter.ui.SafetyCenterActivity", grant = asks + ".permission.ui.GrantPermissionsActivity";
+        is("the page Security & privacy asks for nothing", "false", String.valueOf(Guard.asks(asks, asks, security, asks, () -> false)));
+        is("a question that is still in front of it does", "true", String.valueOf(Guard.asks(asks, asks, security, asks, () -> true)));
+        is("a question about a permission", "true true true", Guard.asks(asks, asks, grant, asks, () -> false) + " " + Guard.asks("example.app", asks, grant, asks, () -> false) + " " + Guard.asks(asks, "example.app", "example.app.Main", asks, () -> false));
+        is("another app's page of that name does not hide it", "true", String.valueOf(Guard.asks(asks, "example.app", "example.app.safetycenter.Main", asks, () -> false)));
         is("only the actual deny button is a decline", "true false false", Guard.decline("permission_deny_button") + " " + Guard.decline("permission_deny_and_allow") + " " + Guard.decline("permission_allow_button"));
         is("ordinary app", "allowed", refusal(() -> Guard.screen(false, false)));
         is("touches that nobody notices", "touches_not_watched", refusal(() -> Guard.touches("permission denied", false)));
@@ -877,8 +885,15 @@ public final class OutlineTest {
         turning.className = "androidx.recyclerview.widget.RecyclerView";
         turning.children.add(page);
         is("a list whose one row fills it is a pager", "true", String.valueOf(turning.isPager()));
+        turning.rows = 5;
+        turning.columns = 1;
+        is("one long row of a list does not make it a pager", "false", String.valueOf(turning.isPager()));
+        turning.rows = turning.columns = -1;
         page.bottom = 300;
         is("a list with one row is none", "false", String.valueOf(turning.isPager()));
+        chips.rows = 6;
+        chips.columns = 4;
+        is("nor is a grid that shows one of its rows a list to the side", "List (6 rows, more below)", Outline.of(chips).get(0).says());
         Node rows = box(0, 0, 1000, 400);
         rows.scrollable = rows.moreAfter = true;
         for (int i = 0; i < 4; i++) { Node c = box(0, i * 100, 1000, i * 100 + 100); c.clickable = true; c.text = "Row " + i; rows.children.add(c); c.parent = rows; }
@@ -909,6 +924,12 @@ public final class OutlineTest {
         ok.text = "OK";
         is("a dialog in one line", "Disclaimer Please check your reminders. [OK]", Outline.summary(Outline.of(ask)));
         is("other commas and spaces make no other name", "File plan.txt 12/29/2026", Outline.named(Outline.of(plan), "File plan.txt, 12/29/2026").get(0).name);
+        for (String[] two : new String[][] { { "Speed 1.5", "Speed 15" }, { "note_1_1.txt", "note_11.txt" }, { "Zoom +", "Zoom -" }, { "Learn C++", "Learn C#" }, { "Room 1 23", "Room 12 3" }, { "plan.txt.bak", "plan.txt" } }) {
+            Node other = box(0, 0, 100, 50);
+            other.clickable = true;
+            other.text = two[0];
+            is(two[0] + " is not " + two[1], "0 null", Outline.named(Outline.of(other), two[1]).size() + " " + Outline.nearly(Outline.of(other), two[1]));
+        }
         is("another file's row is not", "0", String.valueOf(Outline.named(Outline.of(copy), "plan.txt").size()));
         is("a part of another file's name does not mention that file", "false", String.valueOf(Outline.mentions(Outline.of(copy), "plan.txt")));
         is("nor does a name that goes on", "false", String.valueOf(Outline.mentions(Outline.of(plan), "plan")));

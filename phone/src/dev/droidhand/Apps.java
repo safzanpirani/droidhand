@@ -134,25 +134,30 @@ public final class Apps {
         if (all == null) all = names();
         String want = Outline.clean(name).toLowerCase(Locale.ROOT);
         Map<String, List<ComponentName>> begins = new LinkedHashMap<>();
+        List<ComponentName> exact = new ArrayList<>();
         for (Map.Entry<String, List<ComponentName>> e : all.entrySet()) {
             String have = e.getKey().toLowerCase(Locale.ROOT);
-            if (have.equals(want)) {
-                java.util.Set<String> packages = new java.util.LinkedHashSet<>();
-                for (ComponentName c : e.getValue()) packages.add(c.getPackageName());
-                if (packages.size() > 1) throw new Refusal("ambiguous_target", packages.size() + " apps are called " + Outline.quote(e.getKey()), "open one by its package: " + String.join(", ", packages));
-                return e.getValue().get(0);
-            }
+            if (have.equals(want)) exact.addAll(e.getValue());
             if (have.startsWith(want + " ")) begins.put(e.getKey(), e.getValue());
         }
+        if (!exact.isEmpty()) return only(exact, name);
         if (begins.size() > 1) throw new Refusal("ambiguous_target", "several apps begin with " + Outline.quote(name), "installed: " + String.join(", ", begins.keySet()));
-        if (!begins.isEmpty()) return begins.values().iterator().next().get(0);
+        for (Map.Entry<String, List<ComponentName>> e : begins.entrySet()) return only(e.getValue(), e.getKey());
         String bare = want.replaceFirst("^(google|microsoft|samsung|oneplus|amazon) ", "").replaceFirst(" app$", "");
         if (!bare.equals(want)) return find(bare);
-        List<String> packages = new ArrayList<>();
-        for (List<ComponentName> some : all.values()) for (ComponentName c : some) packages.add(c.getPackageName());
+        Map<String, List<String>> packages = new LinkedHashMap<>();
+        all.forEach((label, some) -> { for (ComponentName c : some) packages.computeIfAbsent(label, k -> new ArrayList<>()).add(c.getPackageName()); });
         String one = AppNames.byPackage(packages, name);
         if (one != null) for (List<ComponentName> some : all.values()) for (ComponentName c : some) if (c.getPackageName().equals(one)) return c;
         return null;
+    }
+
+    /** The first page of the app that is called so. Two apps can have one name. */
+    private static ComponentName only(List<ComponentName> called, String name) throws Refusal {
+        java.util.Set<String> packages = new java.util.LinkedHashSet<>();
+        for (ComponentName c : called) packages.add(c.getPackageName());
+        if (packages.size() > 1) throw new Refusal("ambiguous_target", packages.size() + " apps are called " + Outline.quote(name), "open one by its package: " + String.join(", ", packages));
+        return called.get(0);
     }
 
     /** Asks the activity manager itself: a Context needs an app behind it. See THIRD-PARTY-NOTICES.txt. */

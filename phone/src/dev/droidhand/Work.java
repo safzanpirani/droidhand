@@ -61,6 +61,8 @@ final class Work {
     private boolean typingNext;
     /** The field was chosen and not touched. */
     private boolean untouched;
+    /** A step before this one has sent something, and the page may still be answering it. */
+    private boolean follows;
     /** What the step before pressed, by the name it was given. */
     private String pressedAs, openedBy;
     /** The caller says that nobody can be using the phone. */
@@ -115,7 +117,7 @@ final class Work {
         }
         input = new Input(screen.ui(), screen.framesPerSecond());
         screen.stayAwake(60_000);
-        acted = false;
+        acted = follows = false;
         typingNext = false;
         wanted = resumed = openedBy = pressedAs = null;
         try {
@@ -378,8 +380,7 @@ final class Work {
             } else {
                 so = contains(v, text);
                 for (Outline.Line l : v.lines) if (so && l.says().toLowerCase(Locale.ROOT).contains(want)) { shows = l.says(); break; }
-                Node list = mainList(v);
-                more = list != null && (list.moreAfter || list.moreBefore);
+                more = goesOn(v);
             }
             yes = so != gone ? yes + 1 : 0;
             boolean late = SystemClock.uptimeMillis() > until;
@@ -414,6 +415,7 @@ final class Work {
             JSONObject step = steps.getJSONObject(i), out = new JSONObject();
             // Whether something was sent is told for each step by itself.
             acted = false;
+            follows = sent;
             input = new Input(screen.ui(), screen.framesPerSecond());
             long from = SystemClock.uptimeMillis(), readBefore = reading;
             int readsBefore = reads;
@@ -470,8 +472,8 @@ final class Work {
             out.put("apps", new JSONArray(open));
         }
         // Who did not ask for the screen needs it when something went wrong.
-        if (steps.length() == 0) present();
-        if (failed == 0 && acted && !op.optBoolean("observe")) {
+        if (done.length() == 0) present();
+        if (failed == 0 && (acted || input.sent()) && done.length() > 0 && !op.optBoolean("observe")) {
             // Nobody asked for the screen. A question that came up would go unnoticed, and what was pressed is not done yet.
             JSONObject last = done.getJSONObject(done.length() - 1).optJSONObject("result");
             String asks = question(current());
@@ -583,6 +585,7 @@ final class Work {
         Node list = on == null ? Rows.inner(v.lines, mainList(v)) : on.node;
         while (list != null && !list.scrollable) list = list.parent;
         // A short page has rows and no list around them.
+        boolean aside = list == null && goesOn(v);
         if (list == null) list = v.panes.isEmpty() ? new Node() : v.panes.get(0).top;
         Rows rows = new Rows();
         // Why there are fewer rows than were asked for. A list has ended only when it says so.
@@ -592,7 +595,7 @@ final class Work {
         for (int idle = 0; ; ) {
             idle = rows.look(view.lines, list, words) > 0 || !rows.stood ? 0 : idle + 1;
             boolean ended = !list.moreAfter;
-            if (ended) why = list.scrollable && !list.moreBefore ? "the list does not tell whether it goes on" : end;
+            if (ended) why = aside ? "the page goes on to the side" : list.scrollable && !list.moreBefore ? "the list does not tell whether it goes on" : end;
             if (rows.size() >= count || ended || idle > 2 || SystemClock.uptimeMillis() > until) break;
             long source = list.source;
             int window = list.window;
@@ -995,6 +998,7 @@ final class Work {
         String name = target.optString("name");
         passed.clear();
         cutShort = false;
+        giveUpAt = SystemClock.uptimeMillis() + SEEK_MS;
         if (Outline.clean(name).isEmpty()) throw new Refusal("invalid_request", "this step needs a control");
         if (!target.optString("within").isEmpty()) return inRow(target.getString("within"), name);
         List<Outline.Line> found = Outline.named(current().lines, name);
@@ -1027,8 +1031,10 @@ final class Work {
                 input.key(KeyEvent.KEYCODE_BACK, 0);
                 rest(at, screen.top());
                 if (!view.app.equals(resumed)) {
+                    // What another app has under that name is not what was meant.
+                    if (!apps.opens(resumed)) throw new Refusal("not_found", "no control is named " + Outline.quote(name) + ", and the way back led to " + apps.label(view.app), "look again");
                     i = 3;
-                    if (apps.opens(resumed)) open(resumed);
+                    open(resumed);
                 }
                 found = Outline.named(view.lines, name);
                 if (!found.isEmpty()) note = "went back to the page that has it";
@@ -1050,7 +1056,7 @@ final class Work {
                 return line;
             }
         }
-        if (found.isEmpty()) throw new Refusal("not_found", "no control is named " + Outline.quote(name) + (cutShort ? " in what 20 s of scrolling came to, and the list goes on" : ""), passed.isEmpty() ? null : "the list has " + String.join(", ", passed));
+        if (found.isEmpty()) throw new Refusal("not_found", "no control is named " + Outline.quote(name) + (cutShort ? " as far as the search came, and the list goes on" : ""), passed.isEmpty() ? null : "the list has " + String.join(", ", passed));
         if (found.size() > 1 && setting) {
             List<Outline.Line> takes = new ArrayList<>();
             for (Outline.Line l : found) if (Outline.settable(l)) takes.add(l);
@@ -1091,12 +1097,12 @@ final class Work {
         // A moving page or a recycled row is not a reason to substitute a different control.
         String spot = "";
         int sought = 0;
-        long enabledBy = SystemClock.uptimeMillis() + 1000;
+        long enabledBy = SystemClock.uptimeMillis() + 1000, seekBy = SystemClock.uptimeMillis() + SEEK_MS;
         for (int i = 0; ; i++) {
             look();
             Outline.Line now = again(line, target);
             // A page that fills up can jump back to its beginning, and a list on a slow screen arrives late. A name is then looked for again, a number is not.
-            if (now == null && sought < 3 && target != null && target.optString("by").equals("locator") && target.optString("within").isEmpty()
+            if (now == null && sought < 3 && SystemClock.uptimeMillis() < seekBy && target != null && target.optString("by").equals("locator") && target.optString("within").isEmpty()
                 && !view.panes.isEmpty() && view.panes.get(0).id == line.node.window && !Outline.weighty(line.name)) {
                 sought++;
                 now = find(target);
@@ -1105,7 +1111,7 @@ final class Work {
             if (now == null) throw new Refusal("stale_token", line.label() + " has just gone from the screen, or its row has changed", "look again");
             line = now;
             // A button such as Save wakes up a moment after the text it waits for was typed.
-            if (!line.node.enabled && acted && SystemClock.uptimeMillis() < enabledBy) {
+            if (!line.node.enabled && follows && SystemClock.uptimeMillis() < enabledBy) {
                 i--;
                 SystemClock.sleep(60);
                 continue;
@@ -1800,6 +1806,14 @@ final class Work {
     /** The list a scroll without a name means: the largest one on the front window. */
     private static Node mainList(Screen.View v) { return mainList(v, true, true); }
 
+    /** Whether a list on the front window has more than it shows, below or to the side. The other pages of a pager are not this page. */
+    private static boolean goesOn(Screen.View v) {
+        Node list = mainList(v);
+        if (list != null && (list.moreAfter || list.moreBefore)) return true;
+        Node aside = mainList(v, true, true, true);
+        return aside != null && !aside.isPager() && (aside.moreAfter || aside.moreBefore);
+    }
+
     /** The one that can still go `down` or `up`, if there is one. */
     private static Node mainList(Screen.View v, boolean down, boolean up) { return mainList(v, down, up, false); }
 
@@ -1828,8 +1842,9 @@ final class Work {
             Outline.Line in = target == null ? null : find(target);
             Node row = in == null ? null : in.node;
             while (row != null && !row.scrollable) row = row.parent;
+            giveUpAt = SystemClock.uptimeMillis() + SEEK_MS;
             if (row != null && row.isSideways()) beside(text, row, true); else seek(text, true);
-            if (!Outline.shows(view.lines, text, false)) throw new Refusal("not_found", cutShort ? "20 s of scrolling did not come to " + Outline.quote(text) + ", and the list goes on" : "the list ended without " + Outline.quote(text));
+            if (!Outline.shows(view.lines, text, false)) throw new Refusal("not_found", cutShort ? "the search did not come to " + Outline.quote(text) + ", and the list goes on" : "the list ended without " + Outline.quote(text));
             return "found " + Outline.quote(text);
         }
         double dx = kind.optDouble("delta_x", 0), dy = kind.optDouble("delta_y", 0);
@@ -1886,7 +1901,6 @@ final class Work {
 
     private Outline.Line seek(String name, boolean textOnly) throws Exception {
         cutShort = false;
-        long until = SystemClock.uptimeMillis() + 20_000;
         Outline.Line far = far(name);
         if (far != null) return far;
         // The page was searched to its end already.
@@ -1894,7 +1908,7 @@ final class Work {
         if (page != null && page.web) return null;
         passed.clear();
         for (boolean down = true; ; down = false) {
-            while (!(cutShort = SystemClock.uptimeMillis() >= until)) {
+            while (!(cutShort = SystemClock.uptimeMillis() >= giveUpAt)) {
                 Node list = mainList(view, down, !down);
                 if (list == null || !(down ? list.moreAfter : list.moreBefore)) break;
                 checkInput();
@@ -1927,10 +1941,12 @@ final class Work {
         if (only != null) rows.add(only);
         else for (Screen.Pane p : view.panes) for (Node n : p.nodes) if (n.scrollable && n.visible && !n.web && !n.editable && n.height() < view.height / 3 && (n.moreAfter || n.moreBefore) && n.isSideways()) rows.add(n);
         for (Node row : rows) for (boolean on : new boolean[] { true, false }) {
-            for (int i = 0; i < 12; i++) {
+            for (int i = 0; ; i++) {
                 Node now = null;
                 for (Screen.Pane p : view.panes) for (Node n : p.nodes) if (n.source == row.source && n.window == row.window) now = n;
                 if (now == null || !(on ? now.moreAfter : now.moreBefore)) break;
+                // Some rows go round and round.
+                if (i == 12 || SystemClock.uptimeMillis() >= giveUpAt) { cutShort = true; break; }
                 String before = signature(view);
                 swipe(now.left, now.top, now.right, now.bottom, on ? 1 : -1, 0, .7, false);
                 screen.settle(SystemClock.uptimeMillis(), 40, 60, 600);
@@ -1945,7 +1961,10 @@ final class Work {
         return null;
     }
 
-    /** Whether the last search ran out of time before the list ended. */
+    /** How long one search goes on, down and to the sides together. A request has 30 s when nothing else is said. */
+    private static final long SEEK_MS = 20_000;
+    private long giveUpAt;
+    /** Whether the last search was given up before the list ended. */
     private boolean cutShort;
 
     private boolean here(String name) { return !Outline.named(view.lines, name).isEmpty() || Outline.mentions(view.lines, name); }

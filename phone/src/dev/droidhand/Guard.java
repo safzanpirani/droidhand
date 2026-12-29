@@ -22,11 +22,19 @@ final class Guard {
         if (lastTouch >= 0 && lastTouch >= since) throw new Refusal("human_interrupted", "the person is using the phone", "go on when they are done");
     }
 
-    /** Settings' own page "Security & privacy", which Android 14 keeps in the package that asks for permissions. It asks nothing. */
-    static boolean securityPage(String page) { return page.contains(".safetycenter."); }
-
     static boolean permissionController(String app, String resolved) {
         return !app.isEmpty() && (app.endsWith(".permissioncontroller") || app.equals(resolved));
+    }
+
+    /**
+     * Whether Android asks for a permission. `front` is the package of the window with the focus, `app` and `page` are what Android has on top.
+     * While focus moves they may disagree, and either warning counts. Settings' own page "Security & privacy", which Android 14 keeps in
+     * the package that asks, asks nothing: there `question` looks whether the window in front is a question all the same.
+     */
+    static boolean asks(String front, String app, String page, String resolved, BooleanSupplier question) {
+        boolean own = permissionController(app, resolved);
+        if (own && page.contains(".safetycenter.")) return question.getAsBoolean();
+        return own || permissionController(front, resolved) || page.contains("GrantPermissions");
     }
 
     static boolean decline(String id) {

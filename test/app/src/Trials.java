@@ -142,7 +142,7 @@ public final class Trials extends Activity {
         late.setEnabled(false);
         late.setOnClickListener(v -> said.setText("Woken"));
         Button wake = button("Wake it");
-        wake.setOnClickListener(v -> late.postDelayed(() -> late.setEnabled(true), 600));
+        wake.setOnClickListener(v -> { said.setText("Waking"); late.postDelayed(() -> late.setEnabled(true), 900); });
         all.addView(wake);
         all.addView(late);
         show(all);
