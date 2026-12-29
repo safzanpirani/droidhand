@@ -130,6 +130,8 @@ says "the last row of a list, right after the search for it" "$(batch "$(trial F
 says "a page that comes late, after a long search" "$(batch "$(trial Files),$(press 'File note_80.txt 12/29/2026')")" 'compact_text.*This is note_80'
 says "a row by the words it shows, past a file with a longer name" "$(batch "$(trial Files),$(press note_9.txt)")" 'compact_text.*This is note_9.txt'
 
+said=$(batch "$(trial Chips),$(press Clothes),{\"step\":\"read\",\"text\":\"to pay back\"}")
+says "a button in a row that goes on to the side" "$said" 'Chosen: Clothes'
 echo "# rows that change after they were listed"
 number() { call '{"method":"observe"}' | grep -oE "\[[^]]*\] Button [^ ]*$1" | sed -n "$2s/^.\([^]]*\)].*/\1/p"; }
 by_number() { echo "{\"step\":\"act\",\"target\":{\"by\":\"token\",\"token\":\"$1\"},\"kind\":{\"action\":\"invoke\"}}"; }

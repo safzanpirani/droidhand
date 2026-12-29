@@ -380,6 +380,7 @@ final class Screen {
         }
         AccessibilityNodeInfo.CollectionInfo rows = i.getCollectionInfo();
         if (rows != null) n.rows = Math.max(rows.getRowCount(), rows.getColumnCount() > 1 ? 0 : rows.getRowCount());
+        if (rows != null) n.columns = rows.getColumnCount();
         Rect r = new Rect();
         i.getBoundsInScreen(r);
         n.left = r.left; n.top = r.top; n.right = r.right; n.bottom = r.bottom;

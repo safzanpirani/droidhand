@@ -39,6 +39,8 @@ final class Node {
     int order;
     /** Rows a list says it has, or -1. */
     int rows = -1;
+    /** Columns a list says it has. */
+    int columns;
     Node parent;
     final List<Node> children = new ArrayList<>();
     /** The Android object this was read from. */
@@ -53,6 +55,22 @@ final class Node {
     boolean isSlider() { return (className.endsWith("SeekBar") || className.endsWith("RatingBar") || className.endsWith("Slider")); }
     boolean isActionable() { return clickable || longClickable || checkable || editable || isSlider(); }
     boolean contains(int x, int y) { return x >= left && x < right && y >= top && y < bottom; }
+    /** Whether a list goes on to the side: all it shows stands in one row. A row of categories, for example. */
+    boolean isSideways() {
+        if (className.endsWith("HorizontalScrollView") || rows == 1 && columns > 1) return true;
+        Node box = this;
+        while (box.children.size() == 1) box = box.children.get(0);
+        Node last = null;
+        int shown = 0;
+        for (Node c : box.children) {
+            if (!c.visible || c.width() <= 0) continue;
+            if (last != null && (c.left < last.right - last.width() / 4 || c.top >= last.bottom || c.bottom <= last.top)) return false;
+            last = c;
+            shown++;
+        }
+        return shown > 1;
+    }
+
     int width() { return right - left; }
     int height() { return bottom - top; }
 

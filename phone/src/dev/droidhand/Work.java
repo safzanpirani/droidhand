@@ -973,6 +973,7 @@ final class Work {
         }
         String name = target.optString("name");
         passed.clear();
+        cutShort = false;
         if (Outline.clean(name).isEmpty()) throw new Refusal("invalid_request", "this step needs a control");
         if (!target.optString("within").isEmpty()) return inRow(target.getString("within"), name);
         List<Outline.Line> found = Outline.named(current().lines, name);
@@ -1022,12 +1023,13 @@ final class Work {
                 // A page that has filled meanwhile is looked through again.
                 if (places(view).equals(ended)) break;
             }
+            if (line == null && found.isEmpty() && !cutShort) line = beside(name, null, false);
             if (line != null) {
                 if (Outline.named(List.of(line), name).isEmpty()) note = "took " + line.label();
                 return line;
             }
         }
-        if (found.isEmpty()) throw new Refusal("not_found", "no control is named " + Outline.quote(name), passed.isEmpty() ? null : "the list has " + String.join(", ", passed));
+        if (found.isEmpty()) throw new Refusal("not_found", "no control is named " + Outline.quote(name) + (cutShort ? " in what 20 s of scrolling came to, and the list goes on" : ""), passed.isEmpty() ? null : "the list has " + String.join(", ", passed));
         if (found.size() > 1 && setting) {
             List<Outline.Line> takes = new ArrayList<>();
             for (Outline.Line l : found) if (Outline.settable(l)) takes.add(l);
@@ -1792,8 +1794,11 @@ final class Work {
         String text = kind.optString("until");
         if (!text.isEmpty()) {
             if (Outline.shows(look().lines, text, false)) return Outline.quote(text) + " is on the screen";
-            seek(text, true);
-            if (!Outline.shows(view.lines, text, false)) throw new Refusal("not_found", "the list ended without " + Outline.quote(text));
+            Outline.Line in = target == null ? null : find(target);
+            Node row = in == null ? null : in.node;
+            while (row != null && !row.scrollable) row = row.parent;
+            if (row != null && row.isSideways()) beside(text, row, true); else seek(text, true);
+            if (!Outline.shows(view.lines, text, false)) throw new Refusal("not_found", cutShort ? "20 s of scrolling did not come to " + Outline.quote(text) + ", and the list goes on" : "the list ended without " + Outline.quote(text));
             return "found " + Outline.quote(text);
         }
         double dx = kind.optDouble("delta_x", 0), dy = kind.optDouble("delta_y", 0);
@@ -1849,7 +1854,8 @@ final class Work {
     private Outline.Line seek(String name) throws Exception { return seek(name, false); }
 
     private Outline.Line seek(String name, boolean textOnly) throws Exception {
-        long until = SystemClock.uptimeMillis() + 15_000;
+        cutShort = false;
+        long until = SystemClock.uptimeMillis() + 20_000;
         Outline.Line far = far(name);
         if (far != null) return far;
         // The page was searched to its end already.
@@ -1857,11 +1863,11 @@ final class Work {
         if (page != null && page.web) return null;
         passed.clear();
         for (boolean down = true; ; down = false) {
-            while (SystemClock.uptimeMillis() < until) {
+            while (!(cutShort = SystemClock.uptimeMillis() >= until)) {
                 Node list = mainList(view, down, !down);
                 if (list == null || !(down ? list.moreAfter : list.moreBefore)) break;
                 checkInput();
-                boolean went = turn(list, down, .8);
+                boolean went = turn(list, down, list.web ? .8 : .95);
                 if (here(name)) {
                     // A list can move on a little after the finger is gone, and what was at its edge goes with it.
                     screen.settle(SystemClock.uptimeMillis(), 40, 60, 600);
@@ -1880,8 +1886,32 @@ final class Work {
                 for (Outline.Line l : view.lines) if (l.node.isActionable() && passed.size() < 5 && Outline.akin(name, l.name)) passed.add(l.name);
                 if (!went) break;
             }
-            if (!down) return null;
+            if (!down || cutShort) return null;
         }
+    }
+
+    /** Looks through what goes on to the side: `only`, or every such row on the screen. To its end, then from its beginning. */
+    private Outline.Line beside(String name, Node only, boolean textOnly) throws Exception {
+        List<Node> rows = new ArrayList<>();
+        if (only != null) rows.add(only);
+        else for (Screen.Pane p : view.panes) for (Node n : p.nodes) if (n.scrollable && n.visible && !n.web && !n.editable && n.height() < view.height / 3 && (n.moreAfter || n.moreBefore) && n.isSideways()) rows.add(n);
+        for (Node row : rows) for (boolean on : new boolean[] { true, false }) {
+            for (int i = 0; i < 12; i++) {
+                Node now = null;
+                for (Screen.Pane p : view.panes) for (Node n : p.nodes) if (n.source == row.source && n.window == row.window) now = n;
+                if (now == null || !(on ? now.moreAfter : now.moreBefore)) break;
+                String before = signature(view);
+                swipe(now.left, now.top, now.right, now.bottom, on ? 1 : -1, 0, .7, false);
+                screen.settle(SystemClock.uptimeMillis(), 40, 60, 600);
+                look();
+                if (textOnly && Outline.shows(view.lines, name, false)) return null;
+                List<Outline.Line> found = textOnly ? List.of() : Outline.named(view.lines, name);
+                if (found.size() > 1) throw new Refusal("ambiguous_target", "several controls are named " + Outline.quote(name));
+                if (!found.isEmpty()) return found.get(0);
+                if (signature(view).equals(before)) break;
+            }
+        }
+        return null;
     }
 
     /** Whether the last search ran out of time before the list ended. */

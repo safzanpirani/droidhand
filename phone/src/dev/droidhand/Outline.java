@@ -317,7 +317,8 @@ final class Outline {
     private static String scrolls(Node n) {
         List<String> s = new ArrayList<>();
         if (n.rows > 0) s.add(n.rows + " rows");
-        s.add(n.web ? n.wide ? "scrolls, wider than the screen" : "scrolls" : n.moreAfter && n.moreBefore ? "more both ways" : n.moreAfter ? "more below" : n.moreBefore ? "more above, this is the end" : "scrolls");
+        s.add(n.web ? n.wide ? "scrolls, wider than the screen" : "scrolls" : n.moreAfter && n.moreBefore ? n.isSideways() ? "more on both sides" : "more both ways"
+            : n.moreAfter ? n.isSideways() ? "more to the right" : "more below" : n.moreBefore ? n.isSideways() ? "more to the left, this is the end" : "more above, this is the end" : "scrolls");
         return String.join(", ", s);
     }
 

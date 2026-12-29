@@ -864,6 +864,19 @@ public final class OutlineTest {
         wifi.clickable = true;
         wifi.text = "Wi-Fi assistant";
         List<Outline.Line> lines = Outline.of(screen);
+        Node chips = box(0, 0, 1000, 100);
+        chips.scrollable = chips.moreAfter = true;
+        for (int i = 0; i < 4; i++) { Node c = box(i * 250, 0, i * 250 + 240, 100); c.clickable = true; c.text = "Chip " + i; chips.children.add(c); c.parent = chips; }
+        is("a row that goes on to the side says so", "List (more to the right)", Outline.of(chips).get(0).says());
+        Node pages = box(0, 0, 1000, 2000);
+        pages.scrollable = pages.moreAfter = true;
+        pages.rows = 1;
+        pages.columns = 4;
+        is("pages side by side of which one shows", "List (1 rows, more to the right)", Outline.of(pages).get(0).says());
+        Node rows = box(0, 0, 1000, 400);
+        rows.scrollable = rows.moreAfter = true;
+        for (int i = 0; i < 4; i++) { Node c = box(0, i * 100, 1000, i * 100 + 100); c.clickable = true; c.text = "Row " + i; rows.children.add(c); c.parent = rows; }
+        is("a list goes on below", "List (more below)", Outline.of(rows).get(0).says());
         is("a tab comes before a title of the same name", "Tab", Outline.named(lines, "alarms").get(0).role);
         Node words = add(screen, "TextView"), torch = add(screen, "Switch");
         words.clickable = torch.clickable = torch.checkable = true;

@@ -49,6 +49,7 @@ public final class Trials extends Activity {
             case "Form": form(); break;
             case "Gaps": gaps(); break;
             case "Files": files(); break;
+            case "Chips": chips(); break;
             case "Opened": opened(); break;
             default: list();
         }
@@ -84,6 +85,25 @@ public final class Trials extends Activity {
         show(page);
     }
 
+    /** A row that goes on to the side, and a long text that is one control. */
+    private void chips() {
+        LinearLayout all = column(), row = new LinearLayout(this);
+        all.addView(said = text("Nothing chosen"));
+        for (String name : new String[] { "Income", "Food", "Housing", "Social", "Entertainment", "Transportation", "Clothes", "Health", "Education", "Donation" }) {
+            Button b = button(name);
+            b.setOnClickListener(v -> said.setText("Chosen: " + name));
+            row.addView(b);
+        }
+        android.widget.HorizontalScrollView side = new android.widget.HorizontalScrollView(this);
+        side.addView(row);
+        all.addView(side);
+        StringBuilder file = new StringBuilder();
+        for (int i = 1; i <= 120; i++) file.append("Entry ").append(i).append("|$").append(i * 7).append(".50|").append(i % 60 == 0 ? "to pay back" : "paid").append('\n');
+        all.addView(text(file.toString()));
+        show(all);
+    }
+
+    /** Pages side by side, which call themselves something that scrolls. */
     private void opened() {
         android.os.SystemClock.sleep(1200);
         LinearLayout all = column();
