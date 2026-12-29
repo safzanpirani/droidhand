@@ -132,13 +132,23 @@ public final class Apps {
         Map<String, List<ComponentName>> begins = new LinkedHashMap<>();
         for (Map.Entry<String, List<ComponentName>> e : all.entrySet()) {
             String have = e.getKey().toLowerCase(Locale.ROOT);
-            if (have.equals(want)) return e.getValue().get(0);
+            if (have.equals(want)) {
+                java.util.Set<String> packages = new java.util.LinkedHashSet<>();
+                for (ComponentName c : e.getValue()) packages.add(c.getPackageName());
+                if (packages.size() > 1) throw new Refusal("ambiguous_target", packages.size() + " apps are called " + Outline.quote(e.getKey()), "open one by its package: " + String.join(", ", packages));
+                return e.getValue().get(0);
+            }
             if (have.startsWith(want + " ")) begins.put(e.getKey(), e.getValue());
         }
         if (begins.size() > 1) throw new Refusal("ambiguous_target", "several apps begin with " + Outline.quote(name), "installed: " + String.join(", ", begins.keySet()));
         if (!begins.isEmpty()) return begins.values().iterator().next().get(0);
         String bare = want.replaceFirst("^(google|microsoft|samsung|oneplus|amazon) ", "").replaceFirst(" app$", "");
-        return bare.equals(want) ? null : find(bare);
+        if (!bare.equals(want)) return find(bare);
+        List<String> packages = new ArrayList<>();
+        for (List<ComponentName> some : all.values()) for (ComponentName c : some) packages.add(c.getPackageName());
+        String one = AppNames.byPackage(packages, name);
+        if (one != null) for (List<ComponentName> some : all.values()) for (ComponentName c : some) if (c.getPackageName().equals(one)) return c;
+        return null;
     }
 
     /** Asks the activity manager itself: a Context needs an app behind it. See THIRD-PARTY-NOTICES.txt. */

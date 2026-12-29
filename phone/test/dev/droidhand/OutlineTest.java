@@ -204,6 +204,10 @@ public final class OutlineTest {
         is("a permission dialog takes over", "permission_dialog", refusal(() -> Guard.screen(false, true)));
         is("a permission controller is recognized without an activity name", "true", String.valueOf(Guard.permissionController("system.permissioncontroller", "")));
         is("the system can name another permission package", "true", String.valueOf(Guard.permissionController("system.dialogs", "system.dialogs")));
+        List<String> apps = List.of("com.android.calendar", "com.simplemobiletools.calendar.pro", "com.simplemobiletools.gallery.pro", "com.arduia.expense");
+        is("an app is found by the full name that only its package has", "com.simplemobiletools.calendar.pro", String.valueOf(AppNames.byPackage(apps, "Simple Calendar Pro")));
+        is("not by a name that several packages have", "null", String.valueOf(AppNames.byPackage(apps, "Simple Pro")));
+        is("nor by one word", "null", String.valueOf(AppNames.byPackage(apps, "expense")));
         is("the page Security & privacy asks for nothing", "true false", Guard.securityPage("com.android.permissioncontroller.safetycenter.ui.SafetyCenterActivity") + " " + Guard.securityPage("com.android.permissioncontroller.permission.ui.GrantPermissionsActivity"));
         is("only the actual deny button is a decline", "true false false", Guard.decline("permission_deny_button") + " " + Guard.decline("permission_deny_and_allow") + " " + Guard.decline("permission_allow_button"));
         is("ordinary app", "allowed", refusal(() -> Guard.screen(false, false)));
