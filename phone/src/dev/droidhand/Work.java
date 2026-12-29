@@ -113,7 +113,7 @@ final class Work {
             screen.open = !screen.open;
             view = null;
         }
-        input = new Input(screen.ui());
+        input = new Input(screen.ui(), screen.framesPerSecond());
         screen.stayAwake(60_000);
         acted = false;
         typingNext = false;
@@ -414,7 +414,7 @@ final class Work {
             JSONObject step = steps.getJSONObject(i), out = new JSONObject();
             // Whether something was sent is told for each step by itself.
             acted = false;
-            input = new Input(screen.ui());
+            input = new Input(screen.ui(), screen.framesPerSecond());
             long from = SystemClock.uptimeMillis(), readBefore = reading;
             int readsBefore = reads;
             moving = "";

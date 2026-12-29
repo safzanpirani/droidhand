@@ -230,6 +230,8 @@ final class Screen {
         }
     }
 
+    float framesPerSecond() { return context.getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY).getRefreshRate(); }
+
     Point size() {
         Point p = new Point();
         Display d = context.getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);

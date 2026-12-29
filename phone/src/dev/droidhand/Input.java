@@ -32,8 +32,10 @@ final class Input {
     private final UiAutomation ui;
     private boolean sent;
     private long began;
+    /** How long two pictures of the screen take, in ms. */
+    private final long twoFrames;
 
-    Input(UiAutomation ui) { this.ui = ui; }
+    Input(UiAutomation ui, float framesPerSecond) { this.ui = ui; twoFrames = Math.min(200, (long) (2000 / Math.max(1, framesPerSecond)) + 1); }
 
     private static java.lang.reflect.Method inject;
 
@@ -86,6 +88,9 @@ final class Input {
 
     void press(int x, int y) throws Refusal { tap(x, y, 1, ViewConfiguration.getLongPressTimeout() + 150); }
 
+    /** Farther than a finger may tremble without dragging, in pixels, on any screen. */
+    private static final int HOLD = 42;
+
     /** Drags and rests before lifting, so that the list stops where the finger does. */
     void drag(int x1, int y1, int x2, int y2, long ms, boolean web) throws Refusal {
         long down = SystemClock.uptimeMillis(), from = down;
@@ -98,6 +103,14 @@ final class Input {
                 motion(down, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, x1 + Integer.signum(x2 - x1) * 14 * i, y1 + Integer.signum(y2 - y1) * 14 * i);
             }
             SystemClock.sleep(40);
+            from = SystemClock.uptimeMillis();
+        } else if (Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)) > 3 * HOLD) {
+            // A list takes hold of the finger at the first move it sees, and does not count that move. It sees all moves of a
+            // frame as one, which on a slow screen is most of the way. So it gets a small one first, and time to see it.
+            x1 += Integer.signum(x2 - x1) * HOLD;
+            y1 += Integer.signum(y2 - y1) * HOLD;
+            motion(down, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, x1, y1);
+            SystemClock.sleep(twoFrames);
             from = SystemClock.uptimeMillis();
         }
         for (long now; (now = SystemClock.uptimeMillis()) - from < ms; SystemClock.sleep(8)) {
