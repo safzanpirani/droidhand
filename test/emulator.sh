@@ -80,8 +80,13 @@ said=$(batch "$(trial 'Long list'),$(press Nonsuch)")
 says "a search that scrolled has sent something" "$said" '"code":"not_found".*"sent":true'
 
 settings='{"step":"launch","path":"android.settings.SETTINGS"}'
-said=$(batch "$settings,$(press 'Security & privacy'),$(press 'More security & privacy')")
-says "Security & privacy is a page and no question" "$said" '"title":"More security'
+# Android 14 keeps this page in the app that also asks for permissions. Others word and place it differently, so there it is opened by its address.
+if [ "$(adb shell -n getprop ro.build.version.sdk)" = 34 ]; then
+  said=$(batch "$settings,$(press 'Security & privacy'),$(press 'More security & privacy')")
+  says "Security & privacy is a page and no question" "$said" '"title":"More security'
+else
+  says "the security page is a page and no question" "$(batch '{"step":"launch","path":"android.settings.SECURITY_SETTINGS"}')" '^."id":1,"ok":true'
+fi
 says "a page opened by its name is not left to look for a row further down" "$(batch "{\"step\":\"launch\",\"path\":\"android.settings.SOUND_SETTINGS\"},$(press 'Dial pad tones'),$(press 'Dial pad tones')")" '"package":"com.android.settings"'
 says "a request without steps shows the screen" "$(call "{\"method\":\"batch\"$told,\"observe\":true}")" '"ok":true.*"compact_text"'
 says "a web address that begins like a package" "$(batch '{"step":"launch","path":"android.example.com"}')" ! 'no app with the package'
