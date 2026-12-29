@@ -1862,7 +1862,7 @@ final class Work {
                 List<Outline.Line> found = Outline.named(view.lines, name);
                 if (found.size() > 1) throw new Refusal("ambiguous_target", "several controls are named " + Outline.quote(name));
                 if (!found.isEmpty()) return found.get(0);
-                if (contains(view, name)) return null;
+                if (Outline.mentions(view.lines, name)) return null;
                 for (Outline.Line l : view.lines) if (l.node.isActionable() && passed.size() < 5 && Outline.akin(name, l.name)) passed.add(l.name);
                 if (!went) break;
             }
@@ -1870,7 +1870,10 @@ final class Work {
         }
     }
 
-    private boolean here(String name) { return !Outline.named(view.lines, name).isEmpty() || contains(view, name); }
+    /** Whether the last search ran out of time before the list ended. */
+    private boolean cutShort;
+
+    private boolean here(String name) { return !Outline.named(view.lines, name).isEmpty() || Outline.mentions(view.lines, name); }
 
     /** A web page tells what it holds outside the screen, and moves there by itself. */
     private Outline.Line far(String name) throws Exception {

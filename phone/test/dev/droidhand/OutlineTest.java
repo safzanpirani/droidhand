@@ -869,6 +869,18 @@ public final class OutlineTest {
         times.clickable = true;
         times.description = "multiply";
         is("a sign finds the key that is called by its word", "multiply", Outline.named(Outline.of(screen), "×").get(0).name);
+        Node copy = box(0, 0, 100, 50), plan = box(0, 50, 100, 100);
+        copy.clickable = plan.clickable = true;
+        copy.description = "File copy_of_plan.txt 12/29/2026";
+        text(copy, "copy_of_plan.txt");
+        plan.description = "File plan.txt 12/29/2026";
+        text(plan, "plan.txt");
+        is("a row is found by the words it shows inside its name", "File plan.txt 12/29/2026", Outline.named(Outline.of(plan), "plan.txt").get(0).name);
+        is("other commas and spaces make no other name", "File plan.txt 12/29/2026", Outline.named(Outline.of(plan), "File plan.txt, 12/29/2026").get(0).name);
+        is("another file's row is not", "0", String.valueOf(Outline.named(Outline.of(copy), "plan.txt").size()));
+        is("a part of another file's name does not mention that file", "false", String.valueOf(Outline.mentions(Outline.of(copy), "plan.txt")));
+        is("nor does a name that goes on", "false", String.valueOf(Outline.mentions(Outline.of(plan), "plan")));
+        is("words of their own do", "true", String.valueOf(Outline.mentions(Outline.of(plan), "PLAN.txt")));
         is("one alarm finds the page of alarms", "Alarms", Outline.named(lines, "Alarm").get(0).name);
         is("a line copied from the listing is a name", "Delete all", Outline.named(lines, "Button \"Delete all\" @12,34").get(0).name);
         is("names that share a word", "true false", Outline.akin("About phone", "About device") + " " + Outline.akin("Storage", "About device"));

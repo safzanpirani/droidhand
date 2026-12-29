@@ -24,6 +24,8 @@ final class Outline {
         final String value;
         final String states;
         int number;
+        /** Words shown in it that its name holds already, as in "File notes.txt 12/29/2026" around "notes.txt". */
+        List<String> within = List.of();
         /** What the row says that it stands in, to tell it from others of its name. */
         String row = "";
         /** What the timers in the row show, in seconds, when the row leaves them out. */
@@ -92,17 +94,20 @@ final class Outline {
             List<Node> words = new ArrayList<>();
             Node toggle = absorb(n, n, words);
             Set<String> parts = new LinkedHashSet<>();
+            List<String> within = new ArrayList<>();
             for (String own : ownNames(n)) add(parts, own, MAX_NAME);
             if (words.size() <= MAX_PARTS) for (Node w : words) for (String s : ownNames(w)) {
                 // "Off" beside a switch that is off.
                 if (toggle != null && s.matches("(?i)on|off")) continue;
                 add(parts, s, MAX_NAME);
+                if (!parts.contains(clean(s))) within.add(clean(s));
             }
             boolean bare = parts.isEmpty();
             boolean page = words.size() > MAX_PARTS;
             Node look = toggle != null && !n.checkable ? toggle : n;
             // A box that is touchable but says nothing and holds touchable things only adds a level.
             Line line = new Line(n, depth, role(n, look), new ArrayList<>(parts), value(n), states(n, look));
+            line.within = within;
             boolean again = above != null && above.role.equals(line.role) && above.name.equals(line.name) && above.states.equals(line.states) && above.node.isActionable();
             // A row that says nothing is told all the same: it can be pressed, and a picture shows what it is.
             if (again || bare && holdsActionable(n) && !n.checkable && !n.editable && !(isRow(n) && !toldInside(n, n))) {
@@ -440,9 +445,21 @@ final class Outline {
         return false;
     }
 
+    private static String letters(String s) { return s.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", ""); }
+
     /** Whether `want` stands in a text as words of their own. */
     static boolean hasWords(String text, String want) {
         for (int at = text.indexOf(want); at >= 0; at = text.indexOf(want, at + 1)) if (ends(text, at) && ends(text, at + want.length())) return true;
+        return false;
+    }
+
+    /** Whether a line says `name` as something of its own. In "copy_of_plan.txt" and "plan.txt.bak" it is a part of another name. */
+    static boolean mentions(List<Line> lines, String name) {
+        java.util.regex.Pattern alone = java.util.regex.Pattern.compile("(?<![_./@-])" + java.util.regex.Pattern.quote(clean(name).toLowerCase(Locale.ROOT)) + "(?![_/@-]|\\.[\\p{L}\\p{N}])");
+        for (Line l : lines) {
+            String says = (l.name + "\n" + l.value + "\n" + l.states).toLowerCase(Locale.ROOT);
+            for (java.util.regex.Matcher m = alone.matcher(says); m.find(); ) if (ends(says, m.start()) && ends(says, m.end())) return true;
+        }
         return false;
     }
 
@@ -463,7 +480,7 @@ final class Outline {
         return false;
     }
 
-    /** Lines a name can mean, best kind of match first: the whole name, one piece of it, an id, the sign for it. */
+    /** Lines a name can mean, best kind of match first: the whole name, one piece of it, words shown in it, an id, the sign for it. */
     static List<Line> named(List<Line> lines, String name) {
         // A line copied from a listing brings its place along.
         name = name.replaceFirst(" @\\d+,\\d+$", "");
@@ -477,6 +494,10 @@ final class Outline {
         // The name as a listing shows it, with its kind before it.
         for (Line l : lines) if (l.label().toLowerCase(Locale.ROOT).equals(want)) found.add(l);
         if (!found.isEmpty()) return found;
+        // The same letters and digits, set with other commas and spaces: "Folder Notes, 1 May" for "Folder Notes 1 May".
+        String letters = letters(want);
+        if (letters.length() > 3) for (Line l : lines) if (!weighty(l.name) && letters(l.name).equals(letters)) found.add(l);
+        if (!found.isEmpty()) return found;
         // The one list or page there is.
         if (want.matches("list|web")) for (Line l : lines) if (l.role.equalsIgnoreCase(want)) found.add(l);
         if (found.size() == 1) return found;
@@ -486,13 +507,14 @@ final class Outline {
     }
 
     private static List<Line> exactly(List<Line> lines, String want, boolean literal) {
-        List<Line> whole = new ArrayList<>(), part = new ArrayList<>(), id = new ArrayList<>();
+        List<Line> whole = new ArrayList<>(), part = new ArrayList<>(), within = new ArrayList<>(), id = new ArrayList<>();
         for (Line l : lines) {
             if (l.name.toLowerCase(Locale.ROOT).equals(want)) {
                 if (literal || !weighty(l.name)) whole.add(l);
             } else {
                 if (weighty(l.name)) continue;
                 for (String p : l.parts) if (p.toLowerCase(Locale.ROOT).equals(want)) { part.add(l); break; }
+                for (String w : l.within) if (w.toLowerCase(Locale.ROOT).equals(want)) { within.add(l); break; }
                 if (!l.node.id.isEmpty() && l.node.id.toLowerCase(Locale.ROOT).equals(want.startsWith("#") ? want.substring(1) : want)) id.add(l);
             }
         }
@@ -500,7 +522,7 @@ final class Outline {
         List<Line> boxes = new ArrayList<>();
         for (List<Line> some : List.of(whole, part)) for (Line l : some) if (l.node.checkable) boxes.add(l);
         if (boxes.size() == 1 && whole.size() + part.size() == 2) return boxes;
-        for (List<Line> tier : List.of(whole, part, id)) {
+        for (List<Line> tier : List.of(whole, part, within, id)) {
             if (tier.isEmpty()) continue;
             List<Line> touch = new ArrayList<>();
             for (Line l : tier) if (l.node.isActionable()) touch.add(l);
