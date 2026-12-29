@@ -1053,14 +1053,14 @@ final class Work {
         }
         // A moving page or a recycled row is not a reason to substitute a different control.
         String spot = "";
-        boolean sought = false;
+        int sought = 0;
         for (int i = 0; ; i++) {
             look();
             Outline.Line now = again(line, target);
-            // A page that fills up can jump back to its beginning. A name is then looked for once more, a number is not.
-            if (now == null && !sought && target != null && target.optString("by").equals("locator") && target.optString("within").isEmpty()
+            // A page that fills up can jump back to its beginning, and a list on a slow screen arrives late. A name is then looked for again, a number is not.
+            if (now == null && sought < 3 && target != null && target.optString("by").equals("locator") && target.optString("within").isEmpty()
                 && !view.panes.isEmpty() && view.panes.get(0).id == line.node.window && !Outline.weighty(line.name)) {
-                sought = true;
+                sought++;
                 now = find(target);
                 if (now == BACK || now != null && now.node.window != line.node.window) now = null;
             }
