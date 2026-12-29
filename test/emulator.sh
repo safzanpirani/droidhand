@@ -120,6 +120,7 @@ says "and not repeated" "$said" 'Pressed 1 times'
 says "the caller presses again" "$(batch "$(press 'Wake me')")" '^."id":1,"ok":true.*Pressed 2 times'
 
 echo "# a long way down"
+says "the last row of a list, right after the search for it" "$(batch "$(trial Files)")" 'compact_text.*File note_1.txt'
 says "a page that comes late, after a long search" "$(batch "$(trial Files),$(press 'File note_80.txt 12/29/2026')")" 'compact_text.*This is note_80'
 echo "# rows that change after they were listed"
 number() { call '{"method":"observe"}' | grep -oE "\[[^]]*\] Button [^ ]*$1" | sed -n "$2s/^.\([^]]*\)].*/\1/p"; }

@@ -1027,6 +1027,8 @@ final class Work {
     private static final Outline.Line BACK = new Outline.Line(new Node(), 0, "Button", List.of("Back"), "", "");
 
     private void press(Outline.Line line, JSONObject target, int times, boolean hold) throws Exception {
+        long spring = springsBack - SystemClock.uptimeMillis();
+        if (spring > 0) SystemClock.sleep(spring);
         checkInput(line);
         if (line == BACK) {
             input.key(KeyEvent.KEYCODE_BACK, 0);
@@ -1897,6 +1899,20 @@ final class Work {
 
     /** Moves a list on by a part of its height and reads it. False when it did not move. */
     private boolean turn(Node list, boolean down, double part) throws Exception {
+        boolean went = turned(list, down, part);
+        Node now = mainList(view);
+        if (now == null || !(down ? now.moreAfter : now.moreBefore)) springsBack = SystemClock.uptimeMillis() + SPRING_MS;
+        return went;
+    }
+
+    /**
+     * A list that is pulled past its end stretches and springs back. A touch during that only stops the spring: the app never
+     * hears of a press. Nothing tells of the stretch, so a press after reaching an end waits until it is over.
+     */
+    private static final long SPRING_MS = 500;
+    private long springsBack;
+
+    private boolean turned(Node list, boolean down, double part) throws Exception {
         String before = signature(view);
         swipe(list.left, list.top, list.right, list.bottom, 0, down ? -1 : 1, part, list.web);
         // It stops where the finger stops; only the new rows have to be filled in.
