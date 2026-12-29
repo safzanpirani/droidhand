@@ -148,7 +148,7 @@ final class Work {
         switch (method) {
             case "tree": return tree();
             case "windows": return windows();
-            case "observe": wake(); return describe(look(), op.optBoolean("changes"));
+            case "observe": wake(); moving = ""; present(); return describe(view, op.optBoolean("changes"));
             case "act": return act(op);
             case "launch": return open(op.getString("path"));
             case "wait_change": return await(op);
@@ -470,6 +470,7 @@ final class Work {
             out.put("apps", new JSONArray(open));
         }
         // Who did not ask for the screen needs it when something went wrong.
+        if (steps.length() == 0) present();
         if (failed > 0 || op.optBoolean("observe")) out.put("after", describe(current(), op.optBoolean("changes")));
         if (op.optBoolean("capture", false)) {
             try { out.put("capture", capture()); } catch (Refusal e) { out.put("capture", new JSONObject().put("error", e.getMessage())); }
@@ -695,6 +696,15 @@ final class Work {
             if (name.equals(want) || p.app.equals(want) || p.title.toLowerCase(Locale.ROOT).equals(want) || name.startsWith(want + " ")) return new JSONObject().put("detail", "");
         }
         return open(app);
+    }
+
+    /** Looks, and waits a moment while no window has the focus: Android tells of an app's window late after a start or a new connection. */
+    private void present() throws Exception {
+        for (long until = SystemClock.uptimeMillis() + 1500; ; SystemClock.sleep(50)) {
+            boolean there = screen.only != null || look().locked;
+            if (screen.only == null) for (Screen.Pane p : view.panes) there |= p.focused && !p.lines.isEmpty();
+            if (there || SystemClock.uptimeMillis() >= until) { if (screen.only != null) look(); return; }
+        }
     }
 
     /** Waits while a page that has just come up is still empty or only shows that it is loading. */
