@@ -138,6 +138,13 @@ public final class Trials extends Activity {
         save.setOnClickListener(v -> new android.app.AlertDialog.Builder(this).setTitle("Disclaimer").setMessage("Reminders may come late.")
             .setPositiveButton("Fine", (d, w) -> said.setText("Saved")).show());
         all.addView(save);
+        Button late = button("Wakes late");
+        late.setEnabled(false);
+        late.setOnClickListener(v -> said.setText("Woken"));
+        Button wake = button("Wake it");
+        wake.setOnClickListener(v -> late.postDelayed(() -> late.setEnabled(true), 600));
+        all.addView(wake);
+        all.addView(late);
         show(all);
     }
 

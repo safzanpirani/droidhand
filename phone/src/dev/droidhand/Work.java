@@ -1091,6 +1091,7 @@ final class Work {
         // A moving page or a recycled row is not a reason to substitute a different control.
         String spot = "";
         int sought = 0;
+        long enabledBy = SystemClock.uptimeMillis() + 1000;
         for (int i = 0; ; i++) {
             look();
             Outline.Line now = again(line, target);
@@ -1103,6 +1104,12 @@ final class Work {
             }
             if (now == null) throw new Refusal("stale_token", line.label() + " has just gone from the screen, or its row has changed", "look again");
             line = now;
+            // A button such as Save wakes up a moment after the text it waits for was typed.
+            if (!line.node.enabled && acted && SystemClock.uptimeMillis() < enabledBy) {
+                i--;
+                SystemClock.sleep(60);
+                continue;
+            }
             // On a page where a clock runs or a video plays something is always reported. There it counts that the control stays where it is.
             String at = now.node.left + "," + now.node.top + "," + now.node.right + "," + now.node.bottom;
             if ((screen.lastEvent() <= view.at || at.equals(spot)) && screen.inPlace(line.node)) break;

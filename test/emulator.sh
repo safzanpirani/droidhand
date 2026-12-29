@@ -140,6 +140,9 @@ says "a search does not turn the app's pages" "$said" '"code":"not_found".*First
 
 says "a question that came up is told, also when nobody asked for the screen" "$(call "{\"method\":\"batch\"$told,\"steps\":[$(trial Asks),$(press 'Keep it')]}")" 'a dialog is open now: .*Disclaimer.*(Fine|FINE)'
 
+says "a button that is enabled a moment later" "$(batch "$(trial Asks),$(press 'Wake it'),$(press 'Wakes late')")" 'compact_text.*Woken'
+says "one that stays disabled is refused" "$(batch "$(trial Asks),$(press 'Wakes late')")" '"code":"disabled"'
+
 echo "# rows that change after they were listed"
 number() { call '{"method":"observe"}' | grep -oE "\[[^]]*\] Button [^ ]*$1" | sed -n "$2s/^.\([^]]*\)].*/\1/p"; }
 by_number() { echo "{\"step\":\"act\",\"target\":{\"by\":\"token\",\"token\":\"$1\"},\"kind\":{\"action\":\"invoke\"}}"; }
