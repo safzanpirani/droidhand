@@ -98,6 +98,7 @@ public final class Apps {
         ComponentName found = find(w);
         if (found == null) { launchers = load(); found = find(w); }
         if (found != null) return new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(found);
+        if (AppNames.isPackage(w)) throw new Refusal("not_found", "no app with the package " + w + " can be opened", "use the name under its icon");
         if (w.matches("(?i)[a-z0-9-]+(\\.[a-z0-9-]+)+")) return view("https://" + w);
         List<String> near = new ArrayList<>();
         String low = w.toLowerCase(Locale.ROOT);
@@ -118,6 +119,9 @@ public final class Apps {
         }
         return i;
     }
+
+    /** Whether the app of this package can be opened from the home screen. */
+    boolean opens(String app) { return context.getPackageManager().getLaunchIntentForPackage(app) != null; }
 
     /** The app that opens a plain address. */
     String browser() {

@@ -82,6 +82,9 @@ says "a search that scrolled has sent something" "$said" '"code":"not_found".*"s
 settings='{"step":"launch","path":"android.settings.SETTINGS"}'
 said=$(batch "$settings,$(press 'Security & privacy'),$(press 'More security & privacy')")
 says "Security & privacy is a page and no question" "$said" '"title":"More security'
+says "a page opened by its name is not left to look for a row further down" "$(batch "{\"step\":\"launch\",\"path\":\"android.settings.SOUND_SETTINGS\"},$(press 'Dial pad tones'),$(press 'Dial pad tones')")" '"package":"com.android.settings"'
+says "a package that has no page is no web address" "$(batch '{"step":"launch","path":"com.android.permissioncontroller"}')" '"code":"not_found".*"sent":false'
+
 echo "# steps that fail"
 says "a failed step fails the batch" "$(batch "$app,$(press Nonsuch),$(press Add)")" '^."id":1,"ok":false.*"completed":false.*"failed_step":2'
 "$hand" call --op "{\"method\":\"batch\"$told,\"steps\":[$app,$(press Nonsuch)]}" </dev/null >out/failed.json; says "with exit code 1, and shows the screen unasked" "$? $(cat out/failed.json)" '^1 .*"compact_text"'

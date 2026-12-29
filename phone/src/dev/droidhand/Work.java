@@ -624,7 +624,8 @@ final class Work {
         }
         String target = intent.getComponent() == null ? intent.getPackage() : intent.getComponent().getPackageName();
         // An address opens a page of its own, and the way back would lead out of it.
-        fresh = intent.getData() != null;
+        // An address or a page of Settings opens where it was asked for. Only an app that is opened by its name comes back where it was left.
+        fresh = intent.getData() != null || !intent.hasCategory(android.content.Intent.CATEGORY_LAUNCHER);
         // Settings keeps nothing that could be lost, and its first page is where every way begins. Another
         // app begins there too when nobody but droidhand has used it since droidhand opened it.
         if ("com.android.settings".equals(target) || ours(target)) {
@@ -1003,7 +1004,10 @@ final class Work {
                 checkInput();
                 input.key(KeyEvent.KEYCODE_BACK, 0);
                 rest(at, screen.top());
-                if (!view.app.equals(resumed)) { open(resumed); i = 3; }
+                if (!view.app.equals(resumed)) {
+                    i = 3;
+                    if (apps.opens(resumed)) open(resumed);
+                }
                 found = Outline.named(view.lines, name);
                 if (!found.isEmpty()) note = "went back to the page that has it";
             }
