@@ -471,6 +471,12 @@ final class Work {
         }
         // Who did not ask for the screen needs it when something went wrong.
         if (steps.length() == 0) present();
+        if (failed == 0 && acted && !op.optBoolean("observe")) {
+            // Nobody asked for the screen. A question that came up would go unnoticed, and what was pressed is not done yet.
+            JSONObject last = done.getJSONObject(done.length() - 1).optJSONObject("result");
+            String asks = question(current());
+            if (last != null && !asks.isEmpty()) last.put("detail", (last.optString("detail").isEmpty() ? "" : last.getString("detail") + "; ") + "a dialog is open now: " + asks);
+        }
         if (failed > 0 || op.optBoolean("observe")) out.put("after", describe(current(), op.optBoolean("changes")));
         if (op.optBoolean("capture", false)) {
             try { out.put("capture", capture()); } catch (Refusal e) { out.put("capture", new JSONObject().put("error", e.getMessage())); }
@@ -931,6 +937,14 @@ final class Work {
         if (v.panes.isEmpty()) return false;
         Rect r = v.panes.get(0).bounds;
         return r.left == 0 && r.top == 0 && r.right == v.width && r.bottom == v.height;
+    }
+
+    /** What a dialog in front says, with its buttons. Empty when an app's whole page is in front. */
+    private static String question(Screen.View v) {
+        if (v.panes.isEmpty() || v.locked) return "";
+        Screen.Pane p = v.panes.get(0);
+        if (!p.focused || p.type != AccessibilityWindowInfo.TYPE_APPLICATION || p.bounds.width() >= v.width * .97 && p.bounds.height() >= v.height * .85) return "";
+        return Outline.quote(Outline.summary(p.lines));
     }
 
     private static List<Integer> windows(Screen.View v) {

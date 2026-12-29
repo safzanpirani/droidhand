@@ -50,6 +50,7 @@ public final class Trials extends Activity {
             case "Gaps": gaps(); break;
             case "Files": files(); break;
             case "Chips": chips(); break;
+            case "Asks": asks(); break;
             case "Pager": pager(); break;
             case "Opened": opened(); break;
             default: list();
@@ -58,7 +59,7 @@ public final class Trials extends Activity {
 
     private void menu() {
         LinearLayout all = column();
-        for (String page : new String[] { "Shop", "Drawn shop", "Search", "Late bar", "Order", "Deaf box", "Paste field", "Camera", "Long list", "Cart", "Form", "Gaps", "Chips", "Pager", "Files" }) {
+        for (String page : new String[] { "Shop", "Drawn shop", "Search", "Late bar", "Order", "Deaf box", "Paste field", "Camera", "Long list", "Cart", "Form", "Gaps", "Chips", "Pager", "Asks", "Files" }) {
             Button b = button(page);
             b.setOnClickListener(v -> startActivity(new Intent(this, Trials.class).putExtra("page", page)));
             all.addView(b);
@@ -127,6 +128,17 @@ public final class Trials extends Activity {
         pager.setContentDescription("Pages");
         pager.addView(said);
         setContentView(pager, new android.view.ViewGroup.LayoutParams(-1, -1));
+    }
+
+    /** A button that asks something before it does anything. */
+    private void asks() {
+        LinearLayout all = column();
+        all.addView(said = text("Not saved"));
+        Button save = button("Keep it");
+        save.setOnClickListener(v -> new android.app.AlertDialog.Builder(this).setTitle("Disclaimer").setMessage("Reminders may come late.")
+            .setPositiveButton("Fine", (d, w) -> said.setText("Saved")).show());
+        all.addView(save);
+        show(all);
     }
 
     private void opened() {

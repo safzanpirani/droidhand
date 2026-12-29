@@ -346,6 +346,17 @@ final class Outline {
     static String number(float f) { return f == Math.rint(f) ? String.valueOf((long) f) : String.format(Locale.ROOT, "%.2f", f); }
     private static String cut(String s, int max) { return s.length() <= max ? s : s.substring(0, Character.isHighSurrogate(s.charAt(max - 1)) ? max - 1 : max) + more(s.length() - max); }
 
+    /** A dialog in one line: its words, then its buttons. */
+    static String summary(List<Line> lines) {
+        StringBuilder says = new StringBuilder(), buttons = new StringBuilder();
+        for (Line l : lines) {
+            if (l.name.isEmpty()) continue;
+            if (l.node.isActionable()) buttons.append(" [").append(l.name.length() > 40 ? l.name.substring(0, 40) + "…" : l.name).append(']');
+            else if (says.length() < 160) says.append(says.length() == 0 ? "" : " ").append(l.name);
+        }
+        return (says.length() > 160 ? says.substring(0, 160) + "…" : says.toString()) + (buttons.length() > 200 ? buttons.substring(0, 200) + "…" : buttons.toString());
+    }
+
     /** Says that a text was cut, and how to get the rest. */
     private static String more(int left) { return left == 0 ? "…" : "… (" + left + " more characters; read this control for all of it, or read a word for the lines with it)"; }
 

@@ -901,6 +901,13 @@ public final class OutlineTest {
         plan.description = "File plan.txt 12/29/2026";
         text(plan, "plan.txt");
         is("a row is found by the words it shows inside its name", "File plan.txt 12/29/2026", Outline.named(Outline.of(plan), "plan.txt").get(0).name);
+        Node ask = box(0, 0, 100, 100);
+        text(ask, "Disclaimer");
+        text(ask, "Please check your reminders.");
+        Node ok = add(ask, "android.widget.Button");
+        ok.clickable = true;
+        ok.text = "OK";
+        is("a dialog in one line", "Disclaimer Please check your reminders. [OK]", Outline.summary(Outline.of(ask)));
         is("other commas and spaces make no other name", "File plan.txt 12/29/2026", Outline.named(Outline.of(plan), "File plan.txt, 12/29/2026").get(0).name);
         is("another file's row is not", "0", String.valueOf(Outline.named(Outline.of(copy), "plan.txt").size()));
         is("a part of another file's name does not mention that file", "false", String.valueOf(Outline.mentions(Outline.of(copy), "plan.txt")));
