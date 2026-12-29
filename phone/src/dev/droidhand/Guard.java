@@ -22,6 +22,9 @@ final class Guard {
         if (lastTouch >= 0 && lastTouch >= since) throw new Refusal("human_interrupted", "the person is using the phone", "go on when they are done");
     }
 
+    /** Settings' own page "Security & privacy", which Android 14 keeps in the package that asks for permissions. It asks nothing. */
+    static boolean securityPage(String page) { return page.contains(".safetycenter."); }
+
     static boolean permissionController(String app, String resolved) {
         return !app.isEmpty() && (app.endsWith(".permissioncontroller") || app.equals(resolved));
     }

@@ -79,6 +79,9 @@ says "typed as it was given" "$(batch "$app,{\"step\":\"act\",\"target\":{\"by\"
 said=$(batch "$(trial 'Long list'),$(press Nonsuch)")
 says "a search that scrolled has sent something" "$said" '"code":"not_found".*"sent":true'
 
+settings='{"step":"launch","path":"android.settings.SETTINGS"}'
+said=$(batch "$settings,$(press 'Security & privacy'),$(press 'More security & privacy')")
+says "Security & privacy is a page and no question" "$said" '"title":"More security'
 echo "# steps that fail"
 says "a failed step fails the batch" "$(batch "$app,$(press Nonsuch),$(press Add)")" '^."id":1,"ok":false.*"completed":false.*"failed_step":2'
 "$hand" call --op "{\"method\":\"batch\"$told,\"steps\":[$app,$(press Nonsuch)]}" </dev/null >out/failed.json; says "with exit code 1, and shows the screen unasked" "$? $(cat out/failed.json)" '^1 .*"compact_text"'

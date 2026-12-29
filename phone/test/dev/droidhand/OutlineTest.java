@@ -204,6 +204,7 @@ public final class OutlineTest {
         is("a permission dialog takes over", "permission_dialog", refusal(() -> Guard.screen(false, true)));
         is("a permission controller is recognized without an activity name", "true", String.valueOf(Guard.permissionController("system.permissioncontroller", "")));
         is("the system can name another permission package", "true", String.valueOf(Guard.permissionController("system.dialogs", "system.dialogs")));
+        is("the page Security & privacy asks for nothing", "true false", Guard.securityPage("com.android.permissioncontroller.safetycenter.ui.SafetyCenterActivity") + " " + Guard.securityPage("com.android.permissioncontroller.permission.ui.GrantPermissionsActivity"));
         is("only the actual deny button is a decline", "true false false", Guard.decline("permission_deny_button") + " " + Guard.decline("permission_deny_and_allow") + " " + Guard.decline("permission_allow_button"));
         is("ordinary app", "allowed", refusal(() -> Guard.screen(false, false)));
         is("touches that nobody notices", "touches_not_watched", refusal(() -> Guard.touches("permission denied", false)));

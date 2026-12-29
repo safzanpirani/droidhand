@@ -488,8 +488,9 @@ final class Screen {
 
     /** While focus moves, the window and the activity may disagree. Trust either warning. */
     boolean asking() {
-        if (Guard.permissionController(front(), permissions)) return true;
         ComponentName top = top();
+        if (top != null && Guard.securityPage(top.getClassName())) return false;
+        if (Guard.permissionController(front(), permissions)) return true;
         return top != null && (Guard.permissionController(top.getPackageName(), permissions) || top.getClassName().contains("GrantPermissions"));
     }
 
