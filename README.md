@@ -180,6 +180,20 @@ On a phone with Snapdragon 8 Gen 3 and Android 17, over Wi-Fi from a MacBook, De
 
 On Android 14 in a cloud machine, a reading of the example app took 4 ms and a press 384 ms with the build of 23 December 2026 (medians of 20). [examples/packing-list/measure.sh](examples/packing-list/measure.sh) takes the times on your phone.
 
+## Compared with other tools
+
+On 29 December 2026 the same agent, Claude Sonnet 5.5, got ten tasks on an Android 14 phone in the cloud, each time with one of these tools. The tasks were to add and delete recipes, enter expenses from a long file, move a note, save a contact with accents, find a phone number, flip a switch in Settings, choose a time zone, set the volume and make a calendar entry. Four of them come from [AndroidWorld](https://github.com/google-research/android_world). A program looked at the state of the phone afterwards. The agent had six minutes and 45 turns.
+
+| Tool | Tasks done | Median time | Median tokens read |
+|---|---|---|---|
+| droidhand, first round | 34 of 40 | 41 s | 47,000 |
+| droidhand, after repairs ([984cb12](https://github.com/safzanpirani/droidhand/commit/984cb12)) | 49 of 50 | 32 s | 43,000 |
+| [agent-device](https://github.com/callstack/agent-device) 0.22.21 | 39 of 40 | 48 s | 200,000 |
+| [mobilerun](https://github.com/droidrun/mobilerun) 2.0.0 | 39 of 40 | 76 s | 150,000 |
+| [mobile-mcp](https://github.com/mobile-next/mobile-mcp) 1.0.24 | 38 of 40 | 53 s | 181,000 |
+
+The first round showed two faults in droidhand. It could not open an app that another one shared its short name with, and it took a page of Settings for a permission question. The second round ran on the same tasks after both were repaired. The other tools had one round. mobilerun's own MCP server works only with its paid cloud phones, so a small server gave the agent the functions that its guide describes.
+
 ## Build
 
 ```sh
