@@ -192,7 +192,7 @@ On 29 December 2026 the same agent, Claude Sonnet 5.5, got ten tasks on an Andro
 | [mobilerun](https://github.com/droidrun/mobilerun) 2.0.0 | 39 of 40 | 76 s | 150,000 |
 | [mobile-mcp](https://github.com/mobile-next/mobile-mcp) 1.0.24 | 38 of 40 | 53 s | 181,000 |
 
-The first round showed two faults in droidhand. It could not open an app that another one shared its short name with, and it took a page of Settings for a permission question. The second round ran on the same tasks after both were repaired. The other tools had one round. mobilerun's own MCP server works only with its paid cloud phones, so a small server gave the agent the functions that its guide describes.
+The first round showed two faults in droidhand. It could not open an app that another one shared its short name with, and it took a page of Settings for a permission question. The second round ran on the same tasks after both were repaired. The other tools had one round. mobilerun's own MCP server works only with its paid cloud phones, so a small server gave the agent the functions that its guide describes. The raw results are in [hands-benchmark](https://github.com/safzanpirani/hands-benchmark).
 
 ## Build
 
